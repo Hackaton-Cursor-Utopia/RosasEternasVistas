@@ -2,7 +2,8 @@ import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { useFavorites } from '../../context/FavoritesContext'
 
-export function BottomNav() {
+/** `recargar`: desde el panel (otra entrada de Vite) los enlaces deben cargar la tienda. */
+export function BottomNav({ recargar = false }: { recargar?: boolean }) {
   const { count } = useFavorites()
 
   const ITEMS = [
@@ -19,6 +20,7 @@ export function BottomNav() {
           <NavLink
             key={item.to}
             to={item.to}
+            reloadDocument={recargar}
             end={item.end}
             className={({ isActive }) =>
               `relative flex h-12 w-16 flex-col items-center justify-center gap-0.5 transition-all ${

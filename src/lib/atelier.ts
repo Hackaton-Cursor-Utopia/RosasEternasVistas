@@ -4,8 +4,6 @@ import type { Sucursal } from '../types/models'
 export const ATELIER = {
   nombre: 'Dulce Eternidad',
   razonSocial: 'Dulce Eternidad Atelier S.A.S.',
-  banco: 'BBVA México',
-  clabe: '012180015493291082',
   whatsapp: WHATSAPP_NUMBER,
   logoUrl:
     'https://lh3.googleusercontent.com/aida-public/AB6AXuBfa-yedaMixzDTETod5d_lG26ba3dK0Kjnaf55L0i0WSF6B6SmHPJ4fzc45oLit5wMvzG6OgYj76rt9EqvI4-ZFHTP3JXWxUHzQDzD4uyuVK48OhZEnTOHVuodjfJHZZEdkPeF7lD8Gi_luhtS6h3o48xLv7aGbp-FFDLO6ASoEq50ZVVa7Dng_e105jBw7ZlGLsJoH6rBla_ZjoK8tARJMQ6bO3wQzWBQMfomhDg',
@@ -70,8 +68,8 @@ export const PAPELES = [
   { id: 'dorado', nombre: 'Dorado Champán', hex: '#d4af37', borde: '#fef08a' },
 ] as const
 
-export const PRECIO_PLIEGO_COMBINADO = 35
-
+// Los precios de este archivo solo alimentan el modo de datos de prueba; con el
+// servidor real, precios, envío e IVA llegan siempre en sus respuestas.
 export const EXTRAS_LUJO = [
   { id: 'perlas', label: 'Corona de Perlas Artesanal', precio: 150, icon: 'flare', asset: '/assets/ramo/extra-perlas.png' },
   { id: 'mariposas', label: 'Mariposas Doradas 3D', precio: 90, icon: 'auto_awesome', asset: '/assets/ramo/extra-mariposas.png' },

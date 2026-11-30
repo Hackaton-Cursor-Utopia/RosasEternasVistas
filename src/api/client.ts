@@ -1,5 +1,6 @@
 const API_BASE = '/api'
-const LOGIN_PATH = '/login'
+/** Se emite cuando el servidor pide sesión; el panel del equipo muestra su login. */
+export const EVENTO_SIN_SESION = 'auth:unauthorized'
 
 export class ApiError extends Error {
   readonly status: number
@@ -10,6 +11,19 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.status = status
     this.payload = payload
+  }
+
+  /** Código estable del backend (`OUT_OF_STOCK`, `PRICE_CHANGED`, ...). */
+  get code(): string {
+    const data = this.payload as { code?: unknown } | null
+    return data && typeof data === 'object' && typeof data.code === 'string' ? data.code : ''
+  }
+
+  get details(): Record<string, unknown> {
+    const data = this.payload as { details?: unknown } | null
+    return data && typeof data === 'object' && data.details && typeof data.details === 'object'
+      ? (data.details as Record<string, unknown>)
+      : {}
   }
 }
 
@@ -55,19 +69,24 @@ function isJsonBody(body: unknown): body is object {
   return true
 }
 
-function redirectToLoginIfNeeded(): void {
-  if (window.location.pathname === LOGIN_PATH) return
-  window.location.assign(LOGIN_PATH)
-}
-
 function mensajeDeError(payload: unknown, fallback: string): string {
-  if (typeof payload === 'string' && payload.trim()) return payload
   if (payload && typeof payload === 'object') {
     const data = payload as Record<string, unknown>
-    if (typeof data.mensaje === 'string' && data.mensaje.trim()) return data.mensaje
-    if (typeof data.message === 'string' && data.message.trim()) return data.message
-    if (typeof data.error === 'string' && data.error.trim()) return data.error
+    const base = [data.mensaje, data.message, data.error].find(
+      (valor): valor is string => typeof valor === 'string' && valor.trim().length > 0,
+    )
+    if (!base) return fallback
+    // En errores de validación el detalle por campo es lo que dice qué corregir.
+    const fields = (data.details as { fields?: Record<string, unknown> } | undefined)?.fields
+    if (data.code === 'VALIDATION_ERROR' && fields) {
+      const detalle = Object.entries(fields)
+        .map(([campo, texto]) => `${campo}: ${String(texto)}`)
+        .join('; ')
+      if (detalle) return `${base} (${detalle})`
+    }
+    return base
   }
+  // Un cuerpo de texto (HTML de un proxy caído, por ejemplo) no se le muestra a nadie.
   return fallback
 }
 
@@ -124,21 +143,17 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   const payload = await parsePayload(response)
 
-  if (response.status === 401) {
-    redirectToLoginIfNeeded()
-    throw new ApiError(
-      mensajeDeError(payload, 'Tu sesión expiró. Inicia sesión de nuevo.'),
-      401,
-      payload,
-    )
-  }
-
   if (!response.ok) {
-    throw new ApiError(
-      mensajeDeError(payload, `No se pudo completar la solicitud (${response.status}).`),
-      response.status,
-      payload,
-    )
+    const fallback =
+      response.status >= 500
+        ? `El servidor no está disponible (${response.status}). Intenta de nuevo.`
+        : `No se pudo completar la solicitud (${response.status}).`
+    const error = new ApiError(mensajeDeError(payload, fallback), response.status, payload)
+    // Un login fallido también es 401 (INVALID_CREDENTIALS): ese no cierra sesión.
+    if (response.status === 401 && error.code !== 'INVALID_CREDENTIALS' && rest.credentials !== 'omit') {
+      window.dispatchEvent(new Event(EVENTO_SIN_SESION))
+    }
+    throw error
   }
 
   return payload as T
@@ -169,4 +184,19 @@ export function isApiError(error: unknown): error is ApiError {
 
 export function isNetworkError(error: unknown): error is NetworkError {
   return error instanceof NetworkError
+}
+
+/** Segundos que el servidor pide esperar antes de repetir un cobro. */
+export function segundosDeEspera(error: unknown): number {
+  const segundos = isApiError(error) ? Number(error.details.retry_after_seconds) : 0
+  return Number.isFinite(segundos) && segundos > 0 ? Math.ceil(segundos) : 0
+}
+
+/** pey no respondió: la notificación pudo haber llegado, no es un fallo limpio. */
+export function pushPudoLlegar(error: unknown): boolean {
+  return isApiError(error) && error.details.push_may_have_been_sent === true
+}
+
+export function mensajeError(error: unknown, fallback: string): string {
+  return error instanceof ApiError || error instanceof NetworkError ? error.message : fallback
 }

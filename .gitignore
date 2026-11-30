@@ -1,24 +1,71 @@
-# Logs
-logs
+# =========================================================
+# Rosas Eternas - Frontend (Vite / React / TypeScript)
+# =========================================================
+
+# --- Secretos y variables de entorno ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials/
+credentials.txt
+credentials.json
+credentials.csv
+# Claves que se reciban del equipo: nunca en el frontend ni en git.
+*.env
+[Cc]laves*
+[Ll]laves*
+[Ss]ecretos*
+*.kdbx
+
+# --- Dependencias ---
+node_modules/
+.pnpm-store/
+
+# --- Salida de compilación y cachés ---
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# --- Despliegue (Cloudflare / Vercel / Netlify) ---
+.wrangler/
+.vercel/
+.netlify/
+
+# --- Logs y temporales ---
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+tmp/
+*.tmp
 
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
+# --- Sistema operativo y editores ---
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+.idea/
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# --- Claude Code (solo configuración personal) ---
+.claude/settings.local.json
+CLAUDE.local.md

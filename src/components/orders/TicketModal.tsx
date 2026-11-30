@@ -57,11 +57,13 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
         </div>
         <div className="flex justify-between">
           <span className="text-neutral-500">Cliente solicitante:</span>
-          <span className="font-semibold text-neutral-900">{pedido.clienteNombre}</span>
+          <span className="font-semibold text-neutral-900">{pedido.clienteNombre || '—'}</span>
         </div>
         <div className="flex justify-between">
           <span className="text-neutral-500">WhatsApp / Teléfono:</span>
-          <span className="font-mono font-semibold text-neutral-800">+{pedido.clienteTelefono}</span>
+          <span className="font-mono font-semibold text-neutral-800">
+            {pedido.clienteTelefono ? `+${pedido.clienteTelefono}` : '—'}
+          </span>
         </div>
         {pedido.clienteCorreo && (
           <div className="flex justify-between">
@@ -87,9 +89,11 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
         <div className="flex justify-between text-[13px] items-start">
           <div className="max-w-[220px]">
             <p className="font-bold text-neutral-900 leading-snug">{pedido.productoNombre}</p>
-            <p className="text-[11px] text-neutral-500">
-              {pedido.productoPiezas} Rosas Satinadas Artesanales
-            </p>
+            {pedido.productoPiezas > 0 && (
+              <p className="text-[11px] text-neutral-500">
+                {pedido.productoPiezas} Rosas Satinadas Artesanales
+              </p>
+            )}
           </div>
           <span className="font-bold text-neutral-900">{formatMxn(pedido.total)}</span>
         </div>
@@ -103,13 +107,13 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
         </div>
         <div className="flex justify-between text-[13px] bg-neutral-100 p-2.5 rounded-xl border border-neutral-200/60">
           <span className="font-bold text-primary">
-            {pedido.modalidad === 'anticipo' ? 'Anticipo 50% (Hoy):' : 'Pago Total (Hoy):'}
+            Pagado:
           </span>
-          <span className="font-bold text-primary">{formatMxnExact(pedido.pagadoHoy)} MXN</span>
+          <span className="font-bold text-primary">{formatMxnExact(pedido.pagadoHoy)}</span>
         </div>
         {pedido.saldoRestante > 0 ? (
           <div className="flex justify-between text-[11px] text-neutral-600 pt-0.5">
-            <span>Saldo al recibir en CDMX:</span>
+            <span>Saldo pendiente:</span>
             <span className="font-bold text-neutral-800">{formatMxn(pedido.saldoRestante)} MXN</span>
           </div>
         ) : (

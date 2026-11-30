@@ -68,7 +68,7 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
               <Icon name="storefront" className="text-[20px]" />
             </div>
             <div className="flex-1">
-              <p className="text-[13px] font-bold text-on-surface">Pick-up en Atelier (Col. Roma Norte)</p>
+              <p className="text-[13px] font-bold text-on-surface">Pick-up en Atelier (eliges sucursal al pagar)</p>
               <p className="text-[12px] text-on-surface-variant leading-snug">Sin costo adicional, listo para entrega en mano</p>
             </div>
           </button>

@@ -5,7 +5,7 @@ import { Icon } from '../components/ui/Icon'
 import { useFavorites } from '../context/FavoritesContext'
 import { useCheckout } from '../context/CheckoutContext'
 import { useNavigate } from 'react-router-dom'
-import { PRODUCTOS_MOCK } from '../mocks/products.mock'
+import { useCatalog } from '../hooks/useCatalog'
 import { waUrl } from '../lib/whatsapp'
 import { formatMxn } from '../lib/format'
 import type { MetodoEntrega, Producto } from '../types/models'
@@ -20,7 +20,8 @@ export function FavoritosPage() {
   const [modalProduct, setModalProduct] = useState<Producto | null>(null)
   const [modalChoice, setModalChoice] = useState<MetodoEntrega>('envio')
 
-  const ramosFavoritos = PRODUCTOS_MOCK.filter((p) => favorites.includes(p.id))
+  const { productos, loading, error, recargar } = useCatalog()
+  const ramosFavoritos = productos.filter((p) => favorites.includes(p.id))
 
   const goCheckout = (product: Producto, entrega: MetodoEntrega) => {
     startCheckout(product, entrega)
@@ -76,8 +77,19 @@ ${ramosFavoritos
           )}
         </div>
 
+        {error && (
+          <div role="alert" className="rounded-2xl bg-error-container p-4 text-center text-[13px] font-semibold text-on-error-container">
+            {error}{' '}
+            <button type="button" onClick={() => void recargar()} className="underline">
+              Reintentar
+            </button>
+          </div>
+        )}
+
         {/* Estado Vacío o Cuadrícula */}
-        {ramosFavoritos.length === 0 ? (
+        {loading ? (
+          <p className="text-center text-[13px] text-on-surface-variant">Cargando tus favoritos...</p>
+        ) : error ? null : ramosFavoritos.length === 0 ? (
           <div className="mx-auto max-w-md w-full rounded-2xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-secondary-container/30 text-primary">
               <Icon name="favorite_border" className="text-[32px]" />

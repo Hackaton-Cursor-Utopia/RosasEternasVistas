@@ -1,95 +1,111 @@
-import { useEffect, useRef, useState } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
-import {
-  COLORES_MONO,
-  ENVIO_CDMX,
-  LISTONES,
-  PAPELES,
-  RAMOS_EXPRESS,
-} from '../../lib/atelier'
-import { formatMxn, formatMxnExact } from '../../lib/format'
+import { CobroVentaModal } from './CobroVentaModal'
+import { SUCURSALES } from '../../lib/atelier'
+import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
 import { waUrl } from '../../lib/whatsapp'
-import { obtenerProductosMemoria } from '../../api/products'
-import { solicitarQrCobroCodi } from '../../api/payments'
-import { createPedido } from '../../api/orders'
-import { fetchCatalogos, type CatalogosAgrupados } from '../../api/catalogos'
-import { guardarPedidoLocal, type PedidoGuardado } from '../../lib/ordersStorage'
-import type { MetodoEntrega, ModalidadPago } from '../../types/models'
+import { fetchProductos } from '../../api/products'
+import { crearVenta, marcarVentaLista, type NuevaVenta } from '../../api/sales'
+import { opcionesActivas, type ItemCatalogo } from '../../api/catalogos'
+import { isApiError, mensajeError } from '../../api/client'
+import { useCatalogos } from '../../hooks/useCatalogos'
+import { useCotizacion } from '../../hooks/useCotizacion'
+import type { MetodoEntrega, ModalidadPago, Producto, RenglonVenta } from '../../types/models'
+
+const TAMANOS = [6, 12, 24, 50]
+const RENGLONES_TAMANOS: RenglonVenta[] = TAMANOS.map((roses) => ({ custom: { roses }, qty: 1 }))
+const CLAVE_PLIEGO = 'pliego-combinado'
+
+function opcionesDeColor(lista: ItemCatalogo[] | undefined) {
+  return opcionesActivas(lista).map((c) => ({
+    id: c.clave,
+    nombre: c.nombre,
+    hex: c.valorhex || '#6b1d2f',
+  }))
+}
+
+type VentaRegistrada = {
+  id: number
+  folio: string
+  cobroId: number | null
+  /** Resumen congelado al registrar. */
+  vista: {
+    esExistencia: boolean
+    nombreRamo: string
+    precioRamo: string | undefined
+    piezasRosas: number
+    colorFlores: string
+    textoColorPapel: string
+    textoMono: string
+    fechaEntrega: string
+    modalidadEntrega: string
+    montoATransferir: string | null | undefined
+    total: string | undefined
+    iva: string | undefined
+    telefono: string | null
+  }
+  mensaje: string
+  /** Ramo de vitrina que se recoge: al liquidarse queda "listo". */
+  listaAlPagar: boolean
+}
 
 export function VendedorExpress() {
-  // Catálogo reactivo con existencias del taller
-  const [catalogoTaller, setCatalogoTaller] = useState(() => obtenerProductosMemoria())
-  const [catalogosBD, setCatalogosBD] = useState<CatalogosAgrupados>({})
+  // Catálogo con existencias del taller
+  const [catalogoTaller, setCatalogoTaller] = useState<Producto[] | null>(null)
+  const [errorInventario, setErrorInventario] = useState<string | null>(null)
+  const { catalogos, error: errorCatalogos, recargar: recargarCatalogos } = useCatalogos()
 
-  useEffect(() => {
-    fetchCatalogos().then(setCatalogosBD)
-    const handleCat = () => fetchCatalogos().then(setCatalogosBD)
-    window.addEventListener('catalogos-updated', handleCat)
-    return () => window.removeEventListener('catalogos-updated', handleCat)
+  const cargarInventario = useCallback(() => {
+    fetchProductos().then(
+      (lista) => {
+        setCatalogoTaller(lista)
+        setErrorInventario(null)
+      },
+      (err: unknown) => setErrorInventario(mensajeError(err, 'No se pudo cargar el inventario.')),
+    )
   }, [])
 
   useEffect(() => {
-    const handleUpdate = () => setCatalogoTaller(obtenerProductosMemoria())
-    window.addEventListener('catalogo-updated', handleUpdate)
-    return () => window.removeEventListener('catalogo-updated', handleUpdate)
-  }, [])
+    cargarInventario()
+    window.addEventListener('catalogo-updated', cargarInventario)
+    window.addEventListener('pedidos-updated', cargarInventario)
+    return () => {
+      window.removeEventListener('catalogo-updated', cargarInventario)
+      window.removeEventListener('pedidos-updated', cargarInventario)
+    }
+  }, [cargarInventario])
 
-  const listaRosas = (catalogosBD.ColoresRosas && catalogosBD.ColoresRosas.length > 0
-    ? catalogosBD.ColoresRosas
-    : LISTONES
-  ).map((c) => ({
-    id: c.nombre || (c as any).id,
-    nombre: c.nombre,
-    hex: c.valorhex || (c as any).hex || '#6b1d2f',
-  }))
+  const listaRosas = opcionesDeColor(catalogos?.ColoresRosas)
+  const listaPapeles = opcionesDeColor(catalogos?.Papeles)
+  const listaMonos = opcionesDeColor(catalogos?.Listones)
+  const extraPliego = opcionesActivas(catalogos?.Extras).find((e) => e.clave === CLAVE_PLIEGO)
 
-  const listaPapeles = (catalogosBD.Papeles && catalogosBD.Papeles.length > 0
-    ? catalogosBD.Papeles
-    : PAPELES
-  ).map((p) => ({
-    id: p.clave || (p as any).id,
-    nombre: p.nombre,
-    hex: p.valorhex || (p as any).hex || '#f5efe6',
-  }))
-
-  const listaMonos = (catalogosBD.Listones && catalogosBD.Listones.length > 0
-    ? catalogosBD.Listones
-    : COLORES_MONO
-  ).map((m) => ({
-    id: m.nombre || (m as any).id,
-    nombre: m.nombre,
-    hex: m.valorhex || (m as any).hex || '#6b1d2f',
-  }))
-
-  const ramosExistencia = catalogoTaller.filter((p) => p.stock > 0 && p.estado !== 'agotado')
+  const ramosExistencia = (catalogoTaller ?? []).filter((p) => p.stock > 0 && p.estado === 'activo')
 
   // Pestaña principal: Ramos en Existencia (Mostrador) vs Encargo por Confeccionar
   const [tabTipoVenta, setTabTipoVenta] = useState<'existencia' | 'encargo'>('existencia')
 
   // Estado para Ramo en Existencia (Mostrador)
-  const [productoExistenciaId, setProductoExistenciaId] = useState<string>(
-    ramosExistencia[0]?.id || '1'
-  )
+  const [productoElegido, setProductoExistenciaId] = useState<string>('')
 
   // ==========================================
   // ESTADOS PARA ENCARGO POR CONFECCIONAR
   // ==========================================
   // 1. Cantidad de rosas
-  const [rosas, setRosas] = useState<6 | 12 | 24 | 50>(12)
+  const [rosas, setRosas] = useState<number>(12)
 
-  // 2. Color de rosas (máximo 2 colores combinados)
-  const [rosaColor1, setRosaColor1] = useState<string>('Vino Tinto Real')
+  // 2. Color de rosas (máximo 2 colores combinados). Se guardan claves del catálogo.
+  const [rosaElegida1, setRosaColor1] = useState('')
   const [combinarRosas, setCombinarRosas] = useState<boolean>(false)
-  const [rosaColor2, setRosaColor2] = useState<string>('Rosa Pastel')
+  const [rosaElegida2, setRosaColor2] = useState('')
 
   // 3. Color de papel coreano (máximo 2 colores combinados)
-  const [papelId1, setPapelId1] = useState<string>('marfil')
+  const [papelElegido1, setPapelId1] = useState('')
   const [combinarPapel, setCombinarPapel] = useState<boolean>(false)
-  const [papelId2, setPapelId2] = useState<string>('dorado')
+  const [papelElegido2, setPapelId2] = useState('')
 
   // 4. Color del moño / listón (independiente)
-  const [monoColor, setMonoColor] = useState<string>('Vino Tinto Real')
+  const [monoElegido, setMonoColor] = useState('')
 
   // Dedicatoria manuscrita
   const [dedicatoriaPara, setDedicatoriaPara] = useState('')
@@ -97,156 +113,252 @@ export function VendedorExpress() {
   const [dedicatoriaMensaje, setDedicatoriaMensaje] = useState('')
 
   // Datos comunes de cliente y logística
-  const [clienteNombre, setClienteNombre] = useState('Cliente Mostrador')
-  const [clienteTelefono, setClienteTelefono] = useState('55 4912 8840')
+  const [clienteNombre, setClienteNombre] = useState('')
+  const [clienteTelefono, setClienteTelefono] = useState('')
   const [fechaEntrega, setFechaEntrega] = useState('Entrega inmediata')
   const [entrega, setEntrega] = useState<MetodoEntrega>('recoger')
+  const [calle, setCalle] = useState('')
+  const [colonia, setColonia] = useState('')
+  const [codigoPostal, setCodigoPostal] = useState('')
   const [modalidad, setModalidad] = useState<ModalidadPago>('completo')
   const [notaInterna, setNotaInterna] = useState('')
 
-  // Control de generación del QR bajo demanda (vía API)
-  const [qrGenerado, setQrGenerado] = useState(false)
-  const [cargandoQr, setCargandoQr] = useState(false)
-  const [horaGeneracionQr, setHoraGeneracionQr] = useState<string | null>(null)
-  const [qrStringApi, setQrStringApi] = useState<string | null>(null)
-
-  // Feedback de guardado
-  const [pedidoGuardadoExito, setPedidoGuardadoExito] = useState<PedidoGuardado | null>(null)
+  // Registro de la venta y su cobro
+  const [enviando, setEnviando] = useState<'qr' | 'none' | null>(null)
+  const [errorVenta, setErrorVenta] = useState<string | null>(null)
+  const [venta, setVenta] = useState<VentaRegistrada | null>(null)
+  const [mostrarCobro, setMostrarCobro] = useState(false)
+  const [avisoVisible, setAvisoVisible] = useState(true)
 
   const tarjetaRef = useRef<HTMLDivElement>(null)
+  const enCurso = useRef(false)
 
-  // Búsqueda de objetos seleccionados
+  // Selección efectiva (la primera opción activa si no se ha elegido otra)
   const productoExistencia =
-    ramosExistencia.find((p) => p.id === productoExistenciaId) || ramosExistencia[0]
-  const ramoSeleccionadoExpress =
-    RAMOS_EXPRESS.find((r) => r.rosas === rosas) ?? RAMOS_EXPRESS[1]
-
-  const papelObj1 = listaPapeles.find((p) => p.id === papelId1) ?? listaPapeles[0] ?? { nombre: 'Traslúcido Marfil' }
-  const papelObj2 = listaPapeles.find((p) => p.id === papelId2) ?? listaPapeles[4] ?? listaPapeles[0] ?? { nombre: 'Dorado Champán' }
+    ramosExistencia.find((p) => p.id === productoElegido) ?? ramosExistencia[0]
+  const rosa1 = listaRosas.find((c) => c.id === rosaElegida1) ?? listaRosas[0]
+  const rosa2 = listaRosas.find((c) => c.id === rosaElegida2) ?? listaRosas[1]
+  const papelObj1 = listaPapeles.find((c) => c.id === papelElegido1) ?? listaPapeles[0]
+  const papelObj2 = listaPapeles.find((c) => c.id === papelElegido2) ?? listaPapeles[1]
+  const monoObj = listaMonos.find((c) => c.id === monoElegido) ?? listaMonos[0]
+  const rosaColor1 = rosa1?.id
+  const rosaColor2 = rosa2?.id
+  const papelId1 = papelObj1?.id
+  const papelId2 = papelObj2?.id
+  const monoColor = monoObj?.id
 
   // Formateo de texto de colores para encargo
-  const textoColorRosas =
-    combinarRosas && rosaColor1 !== rosaColor2
-      ? `${rosaColor1} + ${rosaColor2} (Bicolor)`
-      : rosaColor1
+  const bicolorRosas = combinarRosas && rosa2 && rosa1?.id !== rosa2.id
+  const bicolorPapel = combinarPapel && papelObj2 && papelObj1?.id !== papelObj2.id
+  const textoColorRosas = bicolorRosas
+    ? `${rosa1?.nombre} + ${rosa2.nombre} (Bicolor)`
+    : (rosa1?.nombre ?? '')
+  const textoColorPapel = bicolorPapel
+    ? `${papelObj1?.nombre} + ${papelObj2.nombre} (Bicolor)`
+    : (papelObj1?.nombre ?? '')
+  const textoMono = monoObj?.nombre ?? ''
 
-  const textoColorPapel =
-    combinarPapel && papelId1 !== papelId2
-      ? `${papelObj1.nombre} + ${papelObj2.nombre} (Bicolor)`
-      : papelObj1.nombre
-
-  // Cálculos dinámicos
   const esExistencia = tabTipoVenta === 'existencia'
-  const precioRamo = esExistencia
-    ? productoExistencia.precioUnitario
-    : ramoSeleccionadoExpress.precioUnitario
-  const piezasRosas = esExistencia ? productoExistencia.piezas : rosas
+
+  // Renglón que se cotiza y se vende: los precios salen siempre del servidor.
+  const renglon: RenglonVenta | null = esExistencia
+    ? productoExistencia
+      ? { product_id: Number(productoExistencia.id), qty: 1 }
+      : null
+    : catalogos
+      ? {
+          custom: { roses: rosas, rose_color: rosaColor1, paper: papelId1, ribbon: monoColor },
+          qty: 1,
+          extras: bicolorPapel && extraPliego ? [{ key: CLAVE_PLIEGO }] : undefined,
+        }
+      : null
+
+  const {
+    cotizacion,
+    error: errorCotizacion,
+    cargando: cotizando,
+    recargar: recotizar,
+  } = useCotizacion(renglon ? [renglon] : null, entrega === 'envio' ? 'delivery' : 'pickup')
+  const { cotizacion: preciosTamanos } = useCotizacion(RENGLONES_TAMANOS, 'pickup')
+
+  const piezasRosas = esExistencia ? (productoExistencia?.piezas ?? 0) : rosas
   const nombreRamo = esExistencia
-    ? productoExistencia.nombre
+    ? (productoExistencia?.nombre ?? 'Sin ramos en existencia')
     : `Ramo ${rosas} Rosas Eternas (${textoColorRosas})`
-
-  const costoEnvio = entrega === 'envio' ? ENVIO_CDMX.precio : 0
-  const total = precioRamo + costoEnvio
-  const montoAnticipo = Math.round(total / 2)
-  const montoCompleto = total
-  const montoATransferir = modalidad === 'anticipo' ? montoAnticipo : montoCompleto
-
-  const referencia = `DE-${Date.now().toString().slice(-6)}`
+  const pesos = (valor: string | null | undefined) => (valor == null ? '—' : formatMxn(valor))
+  const precioRamo = cotizacion?.items[0]?.line_total
+  const costoEnvio = cotizacion && entrega === 'envio' ? cotizacion.shipping_cost : null
+  const total = cotizacion?.total
+  const montoAnticipo = cotizacion?.deposit_amount
+  const montoATransferir = modalidad === 'anticipo' ? montoAnticipo : total
 
   // Si es existencia, solo se muestra dedicatoria cuando entrega === 'envio'
   // Si es encargo, la dedicatoria siempre está disponible
   const mostrarDedicatoria = esExistencia ? entrega === 'envio' : true
 
-  // Petición a la API para generar el Código QR de Cobro
-  const handleSolicitarQrApi = async () => {
-    setCargandoQr(true)
-    try {
-      const res = await solicitarQrCobroCodi(referencia, montoATransferir, `Cobro ${nombreRamo}`)
-      if (res && res.qrString) {
-        setQrStringApi(res.qrString)
-      }
-      setQrGenerado(true)
-      setHoraGeneracionQr(
-        new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
-      )
-      tarjetaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    } catch (err) {
-      console.warn('Error al solicitar QR a la API:', err)
-      setQrGenerado(true)
-    } finally {
-      setCargandoQr(false)
-    }
+  // Lo que muestra la tarjeta del cliente. Al registrar la venta se congela,
+  // para que cambiar el formulario no altere el resumen de lo ya vendido.
+  const vistaActual = {
+    esExistencia,
+    nombreRamo,
+    precioRamo,
+    piezasRosas,
+    colorFlores: esExistencia ? (productoExistencia?.color ?? '') : textoColorRosas,
+    textoColorPapel,
+    textoMono,
+    fechaEntrega,
+    modalidadEntrega: entrega === 'envio' ? `Envío (${pesos(costoEnvio)})` : 'Mostrador',
+    montoATransferir,
+    total,
+    iva: cotizacion?.tax_total,
+    telefono: telefono10(clienteTelefono),
   }
 
-  // Registrar Pedido en el Libro de Pedidos y sincronizar con la API
-  const handleRegistrarVenta = () => {
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000)
-    const nuevoFolio = esExistencia ? `DE-EX-${randomSuffix}` : `DE-EN-${randomSuffix}`
+  const mensajeCobro = (vista: typeof vistaActual, folio?: string) => `🌸 *DULCE ETERNIDAD - ATELIER CDMX*
+Resumen de compra${folio ? ` (folio ${folio})` : ''}:
 
-    const nuevoPedido: PedidoGuardado = {
-      id: String(Date.now()),
-      folio: nuevoFolio,
-      fecha: 'Hoy',
-      clienteNombre: clienteNombre.trim() || 'Cliente Mostrador',
-      clienteTelefono: clienteTelefono.trim() || '5500000000',
-      productoNombre: nombreRamo,
-      productoPiezas: piezasRosas,
-      colorRosas: esExistencia ? productoExistencia.color : textoColorRosas,
-      colorPapel: esExistencia ? 'Papel Coreano de Exhibición' : textoColorPapel,
-      colorMono: esExistencia ? 'Listón de Mostrador' : monoColor,
-      entrega,
-      direccion: entrega === 'envio' ? 'Envío programado en CDMX' : 'Mostrador Atelier Roma Norte',
-      sucursalNombre: 'Atelier Roma Norte',
-      modalidad,
-      total,
-      pagadoHoy: montoATransferir,
-      saldoRestante: modalidad === 'completo' ? 0 : total - montoAnticipo,
-      estado: esExistencia ? 'listo' : 'taller',
-      referencia,
-      estadoPago: modalidad === 'completo' ? 'pagado' : 'pendiente',
-      fechaPago:
-        modalidad === 'completo'
-          ? new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
-          : undefined,
-      tipoVenta: esExistencia ? 'existencia' : 'encargo',
-      notaInterna:
-        notaInterna.trim() ||
-        (esExistencia
-          ? 'Venta directa en mostrador con ramo en existencia.'
-          : `Encargo: ${piezasRosas} rosas (${textoColorRosas}), papel (${textoColorPapel}), moño (${monoColor}).`),
-      dedicatoriaPara: mostrarDedicatoria && dedicatoriaPara.trim() ? dedicatoriaPara.trim() : undefined,
-      dedicatoriaDe: mostrarDedicatoria && dedicatoriaDe.trim() ? dedicatoriaDe.trim() : undefined,
-      dedicatoriaMensaje:
-        mostrarDedicatoria && dedicatoriaMensaje.trim() ? dedicatoriaMensaje.trim() : undefined,
-      activo: true,
-    }
-
-    createPedido(nuevoPedido)
-    setPedidoGuardadoExito(nuevoPedido)
-    tarjetaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  // Datos optimizados para el escaneo del cliente con su propio celular
-  const qrData = `https://dulceeternidad.com/pago-directo?folio=${referencia}&monto=${montoATransferir}&tipo=${tabTipoVenta}`
-
-  const mensajeCobro = `🌸 *DULCE ETERNIDAD - ATELIER CDMX*
-Resumen de compra en mostrador:
-
-💐 *Ramo:* ${nombreRamo} (${piezasRosas} Rosas)
+💐 *Ramo:* ${vista.nombreRamo} (${vista.piezasRosas} Rosas)
 ${
-  esExistencia
-    ? `🎨 *Diseño en vitrina:* ${productoExistencia.color}\n`
-    : `🌹 *Rosas:* ${textoColorRosas}
-📜 *Papel:* ${textoColorPapel}
-🎀 *Moño:* ${monoColor}\n`
-}📅 *Fecha:* ${fechaEntrega}
-🚚 *Modalidad:* ${entrega === 'envio' ? `Envío CDMX (+$${ENVIO_CDMX.precio} MXN)` : 'Entrega en mostrador / Atelier ($0 MXN)'}
+  vista.esExistencia
+    ? `🎨 *Diseño en vitrina:* ${vista.colorFlores}\n`
+    : `🌹 *Rosas:* ${vista.colorFlores}
+📜 *Papel:* ${vista.textoColorPapel}
+🎀 *Moño:* ${vista.textoMono}\n`
+}📅 *Fecha:* ${vista.fechaEntrega}
+🚚 *Modalidad:* ${vista.modalidadEntrega}
 ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoriaMensaje}"\n` : ''}
 ━━━━━━━━━━━━━━━━━━━━━
-💰 *Total:* ${formatMxn(total)} MXN
-💳 *Monto pagado:* ${formatMxnExact(montoATransferir)} (${modalidad === 'anticipo' ? 'Anticipo 50%' : '100% Liquidado'})
-${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - montoAnticipo)} MXN\n` : ''}━━━━━━━━━━━━━━━━━━━━━
+💰 *Total:* ${pesos(vista.total)} MXN
+💳 *Monto a pagar:* ${pesos(vista.montoATransferir)} MXN (${modalidad === 'anticipo' ? 'Anticipo' : 'Pago total'})
+━━━━━━━━━━━━━━━━━━━━━
 ¡Gracias por tu compra en Dulce Eternidad! ✨`
+
+  const vista = venta?.vista ?? vistaActual
+  const mensajeCompartir = venta?.mensaje ?? mensajeCobro(vistaActual)
+
+  // Registra la venta y, si se pide, genera su QR en la misma operación.
+  const registrarVenta = async (cobrar: 'qr' | 'none') => {
+    setErrorVenta(null)
+    if (!renglon || !cotizacion) {
+      setErrorVenta('Espera a que el servidor calcule el total.')
+      return
+    }
+    const nombre = clienteNombre.trim()
+    const telefono = telefono10(clienteTelefono)
+    if (clienteTelefono.trim() && !telefono) {
+      setErrorVenta('El teléfono debe tener 10 dígitos.')
+      return
+    }
+    if (Boolean(nombre) !== Boolean(telefono)) {
+      setErrorVenta('Para guardar al cliente se necesitan su nombre y su teléfono (o deja ambos vacíos).')
+      return
+    }
+    if (modalidad === 'anticipo' && !telefono) {
+      setErrorVenta('Un anticipo necesita el nombre y el teléfono del cliente.')
+      return
+    }
+    if (entrega === 'envio' && (!calle.trim() || !colonia.trim() || !/^[0-9]{5}$/.test(codigoPostal))) {
+      setErrorVenta('Para envío escribe calle y número, colonia y código postal de 5 dígitos.')
+      return
+    }
+
+    const dedicatoria =
+      mostrarDedicatoria && (dedicatoriaPara.trim() || dedicatoriaDe.trim() || dedicatoriaMensaje.trim())
+        ? {
+            to: dedicatoriaPara.trim() || undefined,
+            from: dedicatoriaDe.trim() || undefined,
+            message: dedicatoriaMensaje.trim() || undefined,
+          }
+        : undefined
+
+    const body: NuevaVenta = {
+      channel: esExistencia ? 'pos' : 'express',
+      payment_plan: modalidad === 'anticipo' ? 'deposit' : 'full',
+      deposit:
+        modalidad === 'anticipo'
+          ? { type: 'percent', value: Number(cotizacion.deposit_percent) }
+          : undefined,
+      items: [
+        {
+          ...renglon,
+          made_to_order: esExistencia ? undefined : true,
+          // Formato que el libro de pedidos usa para mostrar los colores.
+          description: esExistencia
+            ? undefined
+            : `Rosas: ${textoColorRosas} · Papel: ${textoColorPapel} · Moño: ${textoMono}`,
+          dedication: dedicatoria,
+        },
+      ],
+      customer: telefono ? { name: nombre, phone: telefono } : undefined,
+      charge: { method: cobrar },
+      delivery:
+        entrega === 'envio'
+          ? {
+              type: 'delivery',
+              address: { street: calle.trim(), neighborhood: colonia.trim(), postal_code: codigoPostal },
+            }
+          : { type: 'pickup', branch_name: SUCURSALES[0].nombre },
+      expected_total: cotizacion.total,
+      notes: [notaInterna.trim(), fechaEntrega.trim() && `Entrega: ${fechaEntrega.trim()}`]
+        .filter(Boolean)
+        .join(' | '),
+    }
+
+    if (enCurso.current) return
+    enCurso.current = true
+    setEnviando(cobrar)
+    try {
+      const res = await crearVenta(body)
+      setVenta({
+        id: res.sale.id,
+        folio: res.sale.folio,
+        cobroId: res.payment?.id ?? null,
+        vista: vistaActual,
+        mensaje: mensajeCobro(vistaActual, res.sale.folio),
+        listaAlPagar: esExistencia && entrega === 'recoger',
+      })
+      setAvisoVisible(true)
+      setMostrarCobro(cobrar === 'qr')
+      window.dispatchEvent(new Event('pedidos-updated'))
+      tarjetaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } catch (err) {
+      setErrorVenta(mensajeError(err, 'No se pudo registrar la venta.'))
+      if (isApiError(err) && (err.code === 'PRICE_CHANGED' || err.code === 'OUT_OF_STOCK')) {
+        recotizar()
+        cargarInventario()
+      }
+    } finally {
+      enCurso.current = false
+      setEnviando(null)
+    }
+  }
+
+  const marcarListaTrasPago = () => {
+    if (!venta?.listaAlPagar) return
+    marcarVentaLista(venta.id).then(
+      () => window.dispatchEvent(new Event('pedidos-updated')),
+      (err: unknown) =>
+        setErrorVenta(
+          `El pago se recibió, pero no se marcó como lista: ${mensajeError(err, 'error del servidor')}`,
+        ),
+    )
+  }
+
+  const nuevaVenta = () => {
+    setVenta(null)
+    setMostrarCobro(false)
+    setErrorVenta(null)
+    setClienteNombre('')
+    setClienteTelefono('')
+    setDedicatoriaPara('')
+    setDedicatoriaDe('')
+    setDedicatoriaMensaje('')
+    setCalle('')
+    setColonia('')
+    setCodigoPostal('')
+    setNotaInterna('')
+    cargarInventario()
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start pb-8">
@@ -264,7 +376,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
               setModalidad('completo')
               setEntrega('recoger')
               setFechaEntrega('Entrega inmediata en mostrador')
-              setQrGenerado(false)
             }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold transition-all ${
               tabTipoVenta === 'existencia'
@@ -282,7 +393,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
               setTabTipoVenta('encargo')
               setModalidad('anticipo')
               setFechaEntrega('Mañana, 4:30 PM')
-              setQrGenerado(false)
             }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold transition-all ${
               tabTipoVenta === 'encargo'
@@ -295,30 +405,42 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
           </button>
         </div>
 
-        {/* FEEDBACK DE PEDIDO REGISTRADO CON ÉXITO */}
-        {pedidoGuardadoExito && (
+        {(errorInventario || errorCatalogos) && (
+          <div role="alert" className="rounded-2xl bg-error-container p-4 text-[12px] font-semibold text-on-error-container">
+            <p>{errorInventario ?? errorCatalogos}</p>
+            <button
+              type="button"
+              onClick={() => {
+                cargarInventario()
+                recargarCatalogos()
+              }}
+              className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-on-primary"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+
+        {/* AVISO DE VENTA REGISTRADA */}
+        {venta && avisoVisible && (
           <div className="rounded-2xl border border-tertiary/30 bg-tertiary-fixed/20 p-4 shadow-sm flex items-start justify-between gap-3 animate-fade-in">
             <div className="flex items-start gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tertiary text-on-tertiary">
-                <Icon name="check" className="text-[20px]" />
+                <Icon name="receipt_long" className="text-[20px]" />
               </span>
               <div>
                 <p className="font-headline text-[15px] font-bold text-on-surface">
-                  ¡Venta registrada con éxito! Folio:{' '}
-                  <span className="text-primary font-mono">{pedidoGuardadoExito.folio}</span>
+                  Venta registrada. Folio: <span className="text-primary font-mono">{venta.folio}</span>
                 </p>
                 <p className="text-[12px] text-on-surface-variant mt-0.5">
-                  Registrado en Libro de Pedidos como:{' '}
-                  <strong className="text-on-surface uppercase">
-                    {pedidoGuardadoExito.estado === 'listo' ? 'Listo en Vitrina' : 'En Taller'}
-                  </strong>
-                  .
+                  El pago solo aparece como recibido cuando el servidor lo confirma.
                 </p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => setPedidoGuardadoExito(null)}
+              onClick={() => setAvisoVisible(false)}
+              aria-label="Cerrar aviso"
               className="text-on-surface-variant hover:text-on-surface"
             >
               <Icon name="close" className="text-[18px]" />
@@ -339,7 +461,7 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                 </h3>
               </div>
               <span className="rounded-full bg-secondary-container/40 px-2.5 py-0.5 text-[10px] font-bold text-primary">
-                {ramosExistencia.length} en stock
+                {catalogoTaller === null ? '—' : ramosExistencia.length} en stock
               </span>
             </div>
 
@@ -347,17 +469,33 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
               Elige el ramo físico de vitrina para cobrarlo inmediatamente con el código QR:
             </p>
 
+            {ramosExistencia.length === 0 && (
+              <p className="rounded-xl bg-surface-container-low p-4 text-center text-[12px] text-on-surface-variant">
+                {catalogoTaller !== null ? (
+                  'No hay ramos con existencias.'
+                ) : errorInventario ? (
+                  <>
+                    No se pudo cargar el inventario.{' '}
+                    <button type="button" onClick={cargarInventario} className="font-bold text-primary underline">
+                      Reintentar
+                    </button>
+                  </>
+                ) : (
+                  'Cargando inventario...'
+                )}
+              </p>
+            )}
+
             {/* Cuadrícula de Ramos en Existencia */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {ramosExistencia.map((prod) => {
-                const selected = productoExistenciaId === prod.id
+                const selected = productoExistencia?.id === prod.id
                 return (
                   <button
                     key={prod.id}
                     type="button"
                     onClick={() => {
                       setProductoExistenciaId(prod.id)
-                      setQrGenerado(false)
                     }}
                     className={`flex items-center gap-3.5 rounded-2xl p-3 text-left transition-all ${
                       selected
@@ -365,11 +503,18 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                         : 'bg-surface-container-low ring-1 ring-surface-variant/70 hover:bg-surface-container-high'
                     }`}
                   >
-                    <img
-                      src={prod.image_url || ''}
-                      alt={prod.nombre}
-                      className="h-16 w-16 rounded-xl object-cover shrink-0 shadow-xs"
-                    />
+                    {prod.image_url ? (
+                      <img
+                        src={prod.image_url}
+                        alt={prod.nombre}
+                        loading="lazy"
+                        className="h-16 w-16 rounded-xl object-cover shrink-0 shadow-xs"
+                      />
+                    ) : (
+                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-surface-container text-[9px] text-on-surface-variant">
+                        Sin foto
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-[13px] font-bold text-on-surface">
@@ -415,15 +560,14 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                 <span className="text-primary font-bold">{rosas} Rosas</span>
               </label>
               <div className="grid grid-cols-4 gap-2.5">
-                {RAMOS_EXPRESS.map((item) => {
-                  const selected = rosas === item.rosas
+                {TAMANOS.map((cantidad, indice) => {
+                  const selected = rosas === cantidad
                   return (
                     <button
-                      key={item.rosas}
+                      key={cantidad}
                       type="button"
                       onClick={() => {
-                        setRosas(item.rosas)
-                        setQrGenerado(false)
+                        setRosas(cantidad)
                       }}
                       className={`flex flex-col items-center justify-center rounded-xl py-3 px-1.5 transition-all ${
                         selected
@@ -431,9 +575,9 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                           : 'bg-surface-container-low text-on-surface ring-1 ring-surface-variant/70 hover:bg-surface-container-high'
                       }`}
                     >
-                      <span className="text-[15px] font-bold">{item.rosas}</span>
+                      <span className="text-[15px] font-bold">{cantidad}</span>
                       <span className="text-[10px] font-semibold text-on-surface-variant">
-                        {formatMxn(item.precioUnitario)}
+                        {pesos(preciosTamanos?.items[indice]?.unit_price)}
                       </span>
                     </button>
                   )
@@ -451,7 +595,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="button"
                   onClick={() => {
                     setCombinarRosas(!combinarRosas)
-                    setQrGenerado(false)
                   }}
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-all ${
                     combinarRosas
@@ -478,7 +621,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                         type="button"
                         onClick={() => {
                           setRosaColor1(item.id)
-                          setQrGenerado(false)
                         }}
                         className={`flex items-center gap-2 rounded-xl p-2.5 text-left transition-all ${
                           selected
@@ -512,7 +654,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                           type="button"
                           onClick={() => {
                             setRosaColor2(item.id)
-                            setQrGenerado(false)
                           }}
                           className={`flex items-center gap-2 rounded-xl p-2 text-left transition-all ${
                             selected
@@ -543,7 +684,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="button"
                   onClick={() => {
                     setCombinarPapel(!combinarPapel)
-                    setQrGenerado(false)
                   }}
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-all ${
                     combinarPapel
@@ -552,7 +692,10 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   }`}
                 >
                   <Icon name={combinarPapel ? 'check_circle' : 'add_circle'} className="text-[14px]" />
-                  <span>{combinarPapel ? 'Papel Bicolor (2 pliegos)' : 'Combinar 2 papeles'}</span>
+                  <span>
+                    {combinarPapel ? 'Papel Bicolor (2 pliegos)' : 'Combinar 2 papeles'}
+                    {extraPliego ? ' (con cargo)' : ''}
+                  </span>
                 </button>
               </div>
 
@@ -570,7 +713,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                         type="button"
                         onClick={() => {
                           setPapelId1(item.id)
-                          setQrGenerado(false)
                         }}
                         className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left transition-all ${
                           selected
@@ -610,7 +752,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                           type="button"
                           onClick={() => {
                             setPapelId2(item.id)
-                            setQrGenerado(false)
                           }}
                           className={`flex items-center justify-between rounded-xl px-3 py-2 text-left transition-all ${
                             selected
@@ -641,7 +782,7 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
             <div className="flex flex-col gap-2 pt-2 border-t border-surface-variant/40">
               <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider flex items-center justify-between">
                 <span>4. Color del Moño de Satín (Listón)</span>
-                <span className="text-primary font-bold">{monoColor}</span>
+                <span className="text-primary font-bold">{textoMono}</span>
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {listaMonos.map((item) => {
@@ -652,7 +793,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                       type="button"
                       onClick={() => {
                         setMonoColor(item.id)
-                        setQrGenerado(false)
                       }}
                       className={`flex items-center gap-2 rounded-xl p-2.5 text-left transition-all ${
                         selected
@@ -728,7 +868,7 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="text"
                   value={clienteNombre}
                   onChange={(e) => setClienteNombre(e.target.value)}
-                  placeholder="Nombre completo o cómo llamarle"
+                  placeholder="Nombre del cliente (opcional)"
                   className="w-full bg-transparent text-[13px] text-on-surface outline-none"
                 />
               </div>
@@ -743,7 +883,8 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                     type="text"
                     value={clienteTelefono}
                     onChange={(e) => setClienteTelefono(e.target.value)}
-                    placeholder="55..."
+                    inputMode="tel"
+                    placeholder="55 1234 5678 (opcional)"
                     className="w-full bg-transparent text-[13px] text-on-surface outline-none"
                   />
                 </div>
@@ -774,7 +915,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="button"
                   onClick={() => {
                     setEntrega('recoger')
-                    setQrGenerado(false)
                   }}
                   className={`flex flex-col items-center justify-center rounded-xl p-3 text-center transition-all ${
                     entrega === 'recoger'
@@ -799,7 +939,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="button"
                   onClick={() => {
                     setEntrega('envio')
-                    setQrGenerado(false)
                   }}
                   className={`flex flex-col items-center justify-center rounded-xl p-3 text-center transition-all ${
                     entrega === 'envio'
@@ -816,11 +955,41 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                       entrega === 'envio' ? 'text-on-primary/80' : 'text-on-surface-variant'
                     }`}
                   >
-                    + ${ENVIO_CDMX.precio} MXN
+                    {costoEnvio === null ? 'Con costo de envío' : `+ ${formatMxn(costoEnvio)} MXN`}
                   </span>
                 </button>
               </div>
             </div>
+
+            {entrega === 'envio' && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  aria-label="Calle y número"
+                  value={calle}
+                  onChange={(e) => setCalle(e.target.value)}
+                  placeholder="Calle y número"
+                  className="sm:col-span-3 rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[12px] text-on-surface ring-1 ring-surface-variant/70 outline-none"
+                />
+                <input
+                  type="text"
+                  aria-label="Colonia"
+                  value={colonia}
+                  onChange={(e) => setColonia(e.target.value)}
+                  placeholder="Colonia"
+                  className="sm:col-span-2 rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[12px] text-on-surface ring-1 ring-surface-variant/70 outline-none"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Código postal"
+                  value={codigoPostal}
+                  onChange={(e) => setCodigoPostal(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                  placeholder="C.P."
+                  className="rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[12px] text-on-surface ring-1 ring-surface-variant/70 outline-none"
+                />
+              </div>
+            )}
 
             {/* Dedicatoria condicional para Ramos de Existencia si se eligió Envío */}
             {esExistencia && entrega === 'envio' && (
@@ -880,7 +1049,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="button"
                   onClick={() => {
                     setModalidad('completo')
-                    setQrGenerado(false)
                   }}
                   className={`flex flex-col items-center justify-center rounded-xl p-3 text-center transition-all ${
                     modalidad === 'completo'
@@ -893,7 +1061,7 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                     Pago Total 100% {esExistencia && '(Recomendado)'}
                   </div>
                   <span className="text-[12px] font-headline font-bold text-primary mt-0.5">
-                    {formatMxn(montoCompleto)} MXN
+                    {pesos(total)} MXN
                   </span>
                 </button>
 
@@ -901,7 +1069,6 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                   type="button"
                   onClick={() => {
                     setModalidad('anticipo')
-                    setQrGenerado(false)
                   }}
                   className={`flex flex-col items-center justify-center rounded-xl p-3 text-center transition-all ${
                     modalidad === 'anticipo'
@@ -911,47 +1078,82 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                 >
                   <div className="flex items-center gap-1 text-[11px] font-bold">
                     <Icon name="donut_large" className="text-[15px]" />
-                    Anticipo 50%
+                    Anticipo {cotizacion ? `${cotizacion.deposit_percent}%` : ''}
                   </div>
                   <span className="text-[12px] font-headline font-bold text-primary mt-0.5">
-                    {formatMxn(montoAnticipo)} MXN
+                    {pesos(montoAnticipo)} MXN
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* BOTONES DE ACCIÓN: Generar QR & Registrar Pedido */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleSolicitarQrApi}
-                disabled={cargandoQr}
-                className="flex flex-1 min-h-12 items-center justify-center gap-2 rounded-xl bg-tertiary px-4 py-3 text-[13px] font-bold text-on-tertiary shadow-md hover:bg-tertiary/95 active:scale-[0.98] transition-all disabled:opacity-70"
-              >
-                {cargandoQr ? (
-                  <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    <span>Conectando con API CoDi...</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon name="qr_code_2" className="text-[20px]" />
-                    <span>{qrGenerado ? 'Actualizar QR con API' : 'Generar QR de Cobro (API)'}</span>
-                  </>
+            {(errorVenta || errorCotizacion) && (
+              <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                <p>{errorVenta ?? errorCotizacion}</p>
+                {errorCotizacion && (
+                  <button type="button" onClick={recotizar} className="mt-1 underline">
+                    Volver a calcular
+                  </button>
                 )}
-              </button>
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={handleRegistrarVenta}
-                className="flex flex-1 min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[13px] font-bold text-on-primary shadow-md hover:bg-primary/95 active:scale-[0.98] transition-all"
-              >
-                <Icon name="save" className="text-[20px]" />
-                <span>
-                  {esExistencia ? 'Registrar Venta Mostrador' : 'Registrar Encargo Taller'}
-                </span>
-              </button>
-            </div>
+            {/* BOTONES DE ACCIÓN: cobrar con QR o registrar sin cobro */}
+            {venta ? (
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMostrarCobro(true)}
+                  className="flex flex-1 min-h-12 items-center justify-center gap-2 rounded-xl bg-tertiary px-4 py-3 text-[13px] font-bold text-on-tertiary shadow-md active:scale-[0.98] transition-all"
+                >
+                  <Icon name="qr_code_2" className="text-[20px]" />
+                  <span>Ver cobro de {venta.folio}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={nuevaVenta}
+                  className="flex flex-1 min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[13px] font-bold text-on-primary shadow-md active:scale-[0.98] transition-all"
+                >
+                  <Icon name="add_shopping_cart" className="text-[20px]" />
+                  <span>Nueva venta</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => registrarVenta('qr')}
+                  disabled={enviando !== null || !cotizacion}
+                  className="flex flex-1 min-h-12 items-center justify-center gap-2 rounded-xl bg-tertiary px-4 py-3 text-[13px] font-bold text-on-tertiary shadow-md hover:bg-tertiary/95 active:scale-[0.98] transition-all disabled:opacity-60"
+                >
+                  {enviando === 'qr' ? (
+                    <>
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      <span>Generando cobro...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="qr_code_2" className="text-[20px]" />
+                      <span>
+                        {cotizando
+                          ? 'Calculando total...'
+                          : `Cobrar con QR ${montoATransferir ? formatMxn(montoATransferir) : ''}`}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => registrarVenta('none')}
+                  disabled={enviando !== null || !cotizacion}
+                  className="flex flex-1 min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[13px] font-bold text-on-primary shadow-md hover:bg-primary/95 active:scale-[0.98] transition-all disabled:opacity-60"
+                >
+                  <Icon name={enviando === 'none' ? 'sync' : 'save'} className={`text-[20px] ${enviando === 'none' ? 'animate-spin' : ''}`} />
+                  <span>Registrar sin cobrar</span>
+                </button>
+              </div>
+            )}
           </div>
         </section>
       </div>
@@ -976,16 +1178,9 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                 Cobro por Código QR
               </h3>
             </div>
-            {qrGenerado ? (
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                QR Activo
-              </span>
-            ) : (
-              <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-[10px] font-bold text-on-surface-variant">
-                En espera de solicitud
-              </span>
-            )}
+            <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-[10px] font-bold text-on-surface-variant">
+              {venta ? 'Venta registrada' : 'Sin registrar'}
+            </span>
           </div>
 
           {/* Tarjeta Visual de Cobro */}
@@ -995,83 +1190,45 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
               <p className="font-headline text-lg font-bold text-primary">Dulce Eternidad</p>
               <p className="text-[10px] text-on-surface-variant">Atelier Floral CDMX • Rosas Eternas</p>
               <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[9px] font-bold text-primary uppercase">
-                {esExistencia ? 'Venta de Mostrador' : 'Encargo en Taller'}
+                {vista.esExistencia ? 'Venta de Mostrador' : 'Encargo en Taller'}
               </span>
             </div>
 
-            {/* SI EL QR YA FUE GENERADO POR LA API: MOSTRAR EL QR LISTO PARA ESCANEO */}
-            {qrGenerado ? (
-              <div className="flex flex-col items-center justify-center gap-3 w-full animate-fade-in">
-                <div className="flex flex-col items-center justify-center rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/10">
-                  <QRCodeSVG
-                    value={qrStringApi || qrData}
-                    size={175}
-                    level="M"
-                    marginSize={1}
-                    className="rounded-lg"
-                  />
-                  <div className="mt-2.5 flex items-center gap-1.5 text-zinc-600">
-                    <Icon name="photo_camera" className="text-[14px]" />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">
-                      Escanear con tu celular
-                    </span>
-                  </div>
-                </div>
-
-                <div className="text-center space-y-0.5">
-                  <p className="text-[11px] font-semibold text-emerald-800 flex items-center justify-center gap-1">
-                    <Icon name="check_circle" className="text-[13px]" />
-                    Código generado por la API ({horaGeneracionQr})
-                  </p>
-                  <p className="text-[11px] text-on-surface-variant max-w-[240px] leading-tight">
-                    El cliente puede apuntar la cámara de su teléfono para pagar directamente.
-                  </p>
-                </div>
+            {/* El QR se muestra en grande en la pantalla de cobro, solo con la venta registrada */}
+            <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-surface-variant/80 bg-surface-container-lowest/60 p-6 w-full text-center gap-3">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary-container/30 text-primary">
+                <Icon name={venta ? 'qr_code_2' : 'point_of_sale'} className="text-[30px]" />
+              </span>
+              <div>
+                <p className="text-[13px] font-bold text-on-surface">
+                  {venta ? `Venta ${venta.folio}` : 'Aún no se genera el cobro'}
+                </p>
+                <p className="text-[11px] text-on-surface-variant mt-1 max-w-[240px]">
+                  {venta
+                    ? 'Abre la pantalla de cobro para mostrar el QR y ver si ya se pagó.'
+                    : 'Al cobrar se registra la venta y el servidor genera el QR con el monto exacto.'}
+                </p>
               </div>
-            ) : (
-              /* ESTADO PREVIO: PLACEHOLDER HASTA QUE SE PRESIONE EL BOTÓN DE GENERACIÓN */
-              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-surface-variant/80 bg-surface-container-lowest/60 p-6 w-full text-center gap-3">
-                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary-container/30 text-primary">
-                  <Icon name="point_of_sale" className="text-[30px]" />
-                </span>
-                <div>
-                  <p className="text-[13px] font-bold text-on-surface">
-                    QR de Cobro no solicitado aún
-                  </p>
-                  <p className="text-[11px] text-on-surface-variant mt-1 max-w-[220px]">
-                    Presiona el botón para solicitar el código de cobro a la API y mostrarlo en pantalla.
-                  </p>
-                </div>
-
+              {venta && (
                 <button
                   type="button"
-                  onClick={handleSolicitarQrApi}
-                  disabled={cargandoQr}
-                  className="flex items-center gap-2 rounded-xl bg-tertiary px-4 py-2.5 text-[12px] font-bold text-on-tertiary shadow-sm hover:opacity-95 active:scale-95 transition-all disabled:opacity-60"
+                  onClick={() => setMostrarCobro(true)}
+                  className="flex items-center gap-2 rounded-xl bg-tertiary px-4 py-2.5 text-[12px] font-bold text-on-tertiary shadow-sm hover:opacity-95 active:scale-95 transition-all"
                 >
-                  {cargandoQr ? (
-                    <>
-                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      <span>Generando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="bolt" className="text-[16px]" />
-                      <span>Generar Código QR Ahora</span>
-                    </>
-                  )}
+                  <Icon name="open_in_full" className="text-[16px]" />
+                  <span>Abrir pantalla de cobro</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Desglose del Ramo */}
             <div className="w-full space-y-2 border-t border-surface-variant/50 pt-3 text-left text-[12px]">
               <div className="flex items-baseline justify-between">
                 <span className="font-bold text-on-surface truncate max-w-[190px]">
-                  {nombreRamo}
+                  {vista.nombreRamo}
                 </span>
                 <span className="font-headline font-bold text-primary shrink-0">
-                  {formatMxn(precioRamo)} MXN
+                  {pesos(vista.precioRamo)} MXN
                 </span>
               </div>
 
@@ -1079,33 +1236,33 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                 <div className="flex justify-between">
                   <span className="font-medium">Flores:</span>{' '}
                   <span className="font-semibold text-on-surface text-right">
-                    {piezasRosas} rosas • {esExistencia ? productoExistencia.color : textoColorRosas}
+                    {vista.piezasRosas} rosas • {vista.colorFlores}
                   </span>
                 </div>
-                {!esExistencia && (
+                {!vista.esExistencia && (
                   <>
                     <div className="flex justify-between">
                       <span className="font-medium">Papel:</span>{' '}
                       <span className="font-semibold text-on-surface text-right truncate max-w-[180px]">
-                        {textoColorPapel}
+                        {vista.textoColorPapel}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-medium">Moño:</span>{' '}
                       <span className="font-semibold text-on-surface text-right">
-                        {monoColor}
+                        {vista.textoMono}
                       </span>
                     </div>
                   </>
                 )}
                 <div className="flex justify-between">
                   <span className="font-medium">Entrega:</span>{' '}
-                  <span className="font-semibold text-on-surface text-right">{fechaEntrega}</span>
+                  <span className="font-semibold text-on-surface text-right">{vista.fechaEntrega}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="font-medium">Modalidad:</span>{' '}
                   <span className="font-semibold text-on-surface text-right">
-                    {entrega === 'envio' ? `Envío ($${ENVIO_CDMX.precio})` : 'Mostrador ($0)'}
+                    {vista.modalidadEntrega}
                   </span>
                 </div>
               </div>
@@ -1117,7 +1274,7 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                     Monto a cobrar:
                   </span>
                   <span className="font-headline text-2xl font-bold text-primary">
-                    {formatMxn(montoATransferir)} <span className="text-[11px] font-normal">MXN</span>
+                    {pesos(vista.montoATransferir)} <span className="text-[11px] font-normal">MXN</span>
                   </span>
                 </div>
                 <div className="text-right">
@@ -1125,8 +1282,13 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
                     Total:
                   </span>
                   <span className="text-[13px] font-bold text-on-surface">
-                    {formatMxn(total)} MXN
+                    {pesos(vista.total)} MXN
                   </span>
+                  {vista.iva && (
+                    <span className="block text-[9px] text-on-surface-variant">
+                      IVA incluido: {formatMxnExact(vista.iva)}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -1134,7 +1296,7 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
 
           {/* Botón WhatsApp para compartir resumen al comprador */}
           <a
-            href={waUrl(mensajeCobro, clienteTelefono || undefined)}
+            href={waUrl(mensajeCompartir, vista.telefono ? `52${vista.telefono}` : undefined)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-tertiary px-4 py-3 text-[13px] font-bold text-on-tertiary shadow-md transition-transform hover:opacity-95 active:scale-[0.98]"
@@ -1143,13 +1305,18 @@ ${modalidad === 'anticipo' ? `📦 *Saldo al entregar:* ${formatMxn(total - mont
             Compartir Resumen por WhatsApp
           </a>
 
-          {pedidoGuardadoExito && (
-            <p className="text-center text-[11px] font-semibold text-tertiary">
-              ✓ Pedido registrado con folio {pedidoGuardadoExito.folio}.
-            </p>
-          )}
         </section>
       </div>
+
+      {venta && mostrarCobro && (
+        <CobroVentaModal
+          ventaId={venta.id}
+          cobroId={venta.cobroId}
+          onClose={() => setMostrarCobro(false)}
+          onNuevaVenta={nuevaVenta}
+          onLiquidada={marcarListaTrasPago}
+        />
+      )}
     </div>
   )
 }

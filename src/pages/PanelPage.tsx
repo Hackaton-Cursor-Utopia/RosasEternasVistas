@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { BottomNav } from '../components/layout/BottomNav'
 import { WhatsAppFab } from '../components/layout/WhatsAppFab'
 import { AdminDashboard } from '../components/panel/AdminDashboard'
@@ -19,7 +18,10 @@ export function PanelPage() {
   const [tabAdmin, setTabAdmin] = useState<SubTabAdmin>('dashboard')
   const [tabVendedor, setTabVendedor] = useState<SubTabVendedor>('rapida')
 
-  const fechaHoy = 'Hoy: 14 Feb, 2025'
+  const [fechaHoy] = useState(
+    () =>
+      `Hoy: ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}`,
+  )
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface text-[15px] leading-6 text-on-surface antialiased">
@@ -34,7 +36,7 @@ export function PanelPage() {
 
         {/* Encabezado Panel */}
         <div className="mx-auto flex h-16 md:h-20 max-w-6xl items-center justify-between px-4 md:px-8">
-          <Link to="/" className="flex items-center gap-2.5">
+          <a href="/" className="flex items-center gap-2.5">
             <img alt="Dulce Eternidad" className="h-8 md:h-9 w-auto object-contain" src={ATELIER.logoUrl} />
             <div className="flex flex-col">
               <span className="font-headline text-lg md:text-2xl font-bold tracking-tight text-primary">
@@ -44,33 +46,33 @@ export function PanelPage() {
                 Panel Administrativo
               </span>
             </div>
-          </Link>
+          </a>
 
           {/* Enlaces Rápidos en Escritorio */}
           <nav className="hidden md:flex items-center gap-3">
-            <Link
-              to="/"
+            <a
+              href="/"
               className="flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-on-surface-variant hover:bg-surface-container"
             >
               <Icon name="storefront" className="text-[16px]" />
               Ver Tienda
-            </Link>
-            <Link
-              to="/pedidos"
+            </a>
+            <a
+              href="/pedidos"
               className="flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-on-surface-variant hover:bg-surface-container"
             >
               <Icon name="all_inbox" className="text-[16px]" />
               Pedidos Clientes
-            </Link>
+            </a>
           </nav>
 
-          <Link
-            to="/"
+          <a
+            href="/"
             aria-label="Perfil"
             className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary shadow-sm hover:opacity-95"
           >
             <Icon name="person" className="text-[18px]" />
-          </Link>
+          </a>
         </div>
       </header>
 
@@ -225,7 +227,6 @@ export function PanelPage() {
             <CatalogoDescriptivoManager />
           ) : (
             <AgregarProductoForm
-              onSuccess={() => setTabAdmin('dashboard')}
               onCancel={() => setTabAdmin('dashboard')}
             />
           )
@@ -233,7 +234,7 @@ export function PanelPage() {
       </main>
 
       <WhatsAppFab />
-      <BottomNav />
+      <BottomNav recargar />
     </div>
   )
 }

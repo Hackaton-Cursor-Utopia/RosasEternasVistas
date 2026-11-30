@@ -1,21 +1,21 @@
-import { useState, useEffect } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Icon } from '../ui/Icon'
+import { CobroVentaModal } from './CobroVentaModal'
+import { CancelarVenta } from './CancelarVenta'
+import { RevisionPagos } from './RevisionPagos'
 import { formatMxn, formatMxnExact } from '../../lib/format'
 import { waUrl } from '../../lib/whatsapp'
-import {
-  obtenerPedidosLocales,
-  cambiarEstadoPedido,
-  liquidarSaldoPedido,
-  type PedidoGuardado,
-} from '../../lib/ordersStorage'
+import type { PedidoGuardado } from '../../lib/ordersStorage'
 import {
   fetchPedidos,
   updateEstadoPedido,
   liquidarSaldoPedidoApi,
+  type EstadoOperativo,
 } from '../../api/orders'
+import { solicitarQrCobroCodi } from '../../api/payments'
+import { mensajeError } from '../../api/client'
 
-type FiltroEstado = 'todos' | 'taller' | 'listo' | 'envio' | 'liquidar' | 'entregado'
+type FiltroEstado = 'todos' | 'taller' | 'listo' | 'envio' | 'liquidar' | 'revision' | 'entregado'
 
 const FILTROS: Array<{ id: FiltroEstado; label: string; icon: string }> = [
   { id: 'todos', label: 'Todos', icon: 'all_inbox' },
@@ -23,26 +23,34 @@ const FILTROS: Array<{ id: FiltroEstado; label: string; icon: string }> = [
   { id: 'listo', label: 'Listos / Vitrina', icon: 'inventory_2' },
   { id: 'envio', label: 'En Ruta CDMX', icon: 'local_shipping' },
   { id: 'liquidar', label: 'Por Liquidar', icon: 'pending_actions' },
+  { id: 'revision', label: 'En Revisión', icon: 'manage_search' },
   { id: 'entregado', label: 'Entregados', icon: 'task_alt' },
 ]
 
 export function LibroPedidos() {
   const [filtro, setFiltro] = useState<FiltroEstado>('todos')
-  const [pedidos, setPedidos] = useState<PedidoGuardado[]>([])
+  const [pedidos, setPedidos] = useState<PedidoGuardado[] | null>(null)
+  const [errorLista, setErrorLista] = useState<string | null>(null)
   const [pedidoDetalle, setPedidoDetalle] = useState<PedidoGuardado | null>(null)
+  const [errorDetalle, setErrorDetalle] = useState<string | null>(null)
   const [copiadoFolio, setCopiadoFolio] = useState(false)
-  const [mostrarQrSaldo, setMostrarQrSaldo] = useState(false)
+  const [cobro, setCobro] = useState<{ ventaId: number; cobroId: number } | null>(null)
   const [procesandoPago, setProcesandoPago] = useState(false)
+  const enCurso = useRef(false)
 
-  // Cargar pedidos reactivamente desde la API y sincronizar con storage
-  const recargarPedidos = async () => {
-    const list = await fetchPedidos()
-    setPedidos(list)
-    if (pedidoDetalle) {
-      const updated = list.find((p) => p.folio === pedidoDetalle.folio)
-      if (updated) setPedidoDetalle(updated)
+  // El libro se lee del servidor; si falla se dice, sin sustituirlo por datos locales.
+  const recargarPedidos = useCallback(async () => {
+    try {
+      const list = await fetchPedidos()
+      setPedidos(list)
+      setErrorLista(null)
+      setPedidoDetalle((actual) =>
+        actual ? (list.find((p) => p.folio === actual.folio) ?? actual) : actual,
+      )
+    } catch (err) {
+      setErrorLista(mensajeError(err, 'No se pudo cargar el libro de pedidos.'))
     }
-  }
+  }, [])
 
   useEffect(() => {
     recargarPedidos()
@@ -51,41 +59,68 @@ export function LibroPedidos() {
     }
     window.addEventListener('pedidos-updated', handleUpdate)
     return () => window.removeEventListener('pedidos-updated', handleUpdate)
-  }, [])
+  }, [recargarPedidos])
 
-  const pedidosFiltrados = pedidos.filter((p) => {
+  // Una venta cancelada solo se muestra si tiene un pago por revisar.
+  const lista = (pedidos ?? []).filter((p) => p.activo !== false || p.estadoPago === 'verificando')
+  const cumple = (p: PedidoGuardado, id: FiltroEstado) => {
+    if (id === 'todos') return true
+    if (id === 'revision') return p.estadoPago === 'verificando'
     if (p.activo === false) return false
-    if (filtro === 'todos') return true
-    if (filtro === 'liquidar') return p.saldoRestante > 0
-    return p.estado === filtro
-  })
+    if (id === 'liquidar') return p.saldoRestante > 0
+    return p.estado === id
+  }
+  const pedidosFiltrados = lista.filter((p) => cumple(p, filtro))
 
-  const handleCambiarEstado = async (nuevoEstado: 'taller' | 'listo' | 'envio' | 'entregado') => {
-    if (!pedidoDetalle) return
-    const actualizado = await updateEstadoPedido(pedidoDetalle.folio, nuevoEstado)
-    if (actualizado) {
-      setPedidoDetalle(actualizado)
-      recargarPedidos()
+  const abrirDetalle = (pedido: PedidoGuardado | null) => {
+    setErrorDetalle(null)
+    setPedidoDetalle(pedido)
+  }
+
+  const ejecutar = async (accion: () => Promise<void>, fallo: string) => {
+    if (enCurso.current) return
+    enCurso.current = true
+    setProcesandoPago(true)
+    setErrorDetalle(null)
+    try {
+      await accion()
+    } catch (err) {
+      setErrorDetalle(mensajeError(err, fallo))
+    } finally {
+      enCurso.current = false
+      setProcesandoPago(false)
     }
   }
 
-  // Liquidar saldo automáticamente desde QR o taller
-  const handleLiquidarSaldoAutomatico = async (marcarComoEntregado = false) => {
+  const handleCambiarEstado = (nuevoEstado: EstadoOperativo) => {
     if (!pedidoDetalle) return
-    setProcesandoPago(true)
+    void ejecutar(async () => {
+      setPedidoDetalle(await updateEstadoPedido(pedidoDetalle.folio, nuevoEstado))
+      await recargarPedidos()
+    }, 'No se pudo cambiar el estado.')
+  }
 
-    try {
-      let actualizado = await liquidarSaldoPedidoApi(pedidoDetalle.folio)
-      if (marcarComoEntregado && actualizado) {
+  const handleCobrarConQr = () => {
+    if (!pedidoDetalle) return
+    void ejecutar(async () => {
+      const res = await solicitarQrCobroCodi(pedidoDetalle.folio)
+      setCobro({ ventaId: Number(pedidoDetalle.id), cobroId: res.paymentId })
+    }, 'No se pudo generar el QR.')
+  }
+
+  // Pago recibido por fuera de CoDi: el vendedor lo declara y queda como manual.
+  const handlePagoManual = (metodo: 'efectivo' | 'transferencia', marcarComoEntregado = false) => {
+    if (!pedidoDetalle) return
+    const pregunta = `¿Ya recibiste ${formatMxnExact(pedidoDetalle.saldoRestante)} en ${metodo} del pedido ${pedidoDetalle.folio}? Se registrará como pago manual (no CoDi).`
+    if (!window.confirm(pregunta)) return
+    void ejecutar(async () => {
+      let actualizado = await liquidarSaldoPedidoApi(pedidoDetalle.folio, metodo)
+      if (marcarComoEntregado) {
         actualizado = await updateEstadoPedido(pedidoDetalle.folio, 'entregado')
       }
-      if (actualizado) {
-        setPedidoDetalle(actualizado)
-        recargarPedidos()
-      }
-    } finally {
-      setProcesandoPago(false)
-    }
+      setPedidoDetalle(actualizado)
+      await recargarPedidos()
+    }, 'No se pudo registrar el pago.')
   }
 
   const handleCopiarFolio = (folio: string) => {
@@ -98,7 +133,7 @@ export function LibroPedidos() {
     if (pedido.saldoRestante > 0) {
       return `🌸 *Dulce Eternidad Atelier CDMX*
 Hola ${pedido.clienteNombre}, te saludamos del taller respecto a tu encargo *${pedido.folio}* (${pedido.productoNombre}).
-Tienes un saldo pendiente por liquidar de *${formatMxn(pedido.saldoRestante)} MXN*. ¿Deseas escanear el código QR para liquidarlo al momento? ✨`
+Tienes un saldo pendiente por liquidar de *${formatMxn(pedido.saldoRestante)} MXN*. ¿Cómo prefieres liquidarlo? Podemos enviarte el cobro CoDi. ✨`
     }
     if (pedido.estado === 'entregado') {
       return `🌸 *Dulce Eternidad Atelier CDMX*
@@ -132,11 +167,6 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
     }
   }
 
-  // QR limpio generado para liquidación del saldo pendiente (sin datos bancarios)
-  const qrDataSaldo = pedidoDetalle
-    ? `https://dulceeternidad.com/liquidar?folio=${pedidoDetalle.folio}&saldo=${pedidoDetalle.saldoRestante}`
-    : ''
-
   return (
     <div className="flex flex-col gap-5 pb-8">
       {/* Encabezado */}
@@ -153,7 +183,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
           </span>
           <button
             type="button"
-            onClick={recargarPedidos}
+            onClick={() => recargarPedidos()}
             title="Refrescar pedidos"
             className="rounded-full bg-surface-container p-1.5 text-on-surface-variant hover:text-primary transition-colors"
           >
@@ -166,12 +196,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
       <div className="no-scrollbar -mx-4 md:mx-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap px-4 md:px-0 pb-1">
         {FILTROS.map((f) => {
           const active = filtro === f.id
-          const count =
-            f.id === 'todos'
-              ? pedidos.filter((p) => p.activo !== false).length
-              : f.id === 'liquidar'
-                ? pedidos.filter((p) => p.activo !== false && p.saldoRestante > 0).length
-                : pedidos.filter((p) => p.activo !== false && p.estado === f.id).length
+          const count = pedidos === null ? '—' : lista.filter((p) => cumple(p, f.id)).length
 
           return (
             <button
@@ -198,31 +223,44 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
         })}
       </div>
 
+      {errorLista && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-error-container p-4 text-[12px] font-semibold text-on-error-container">
+          <span>{errorLista}</span>
+          <button type="button" onClick={() => recargarPedidos()} className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-on-primary">
+            Reintentar
+          </button>
+        </div>
+      )}
+
       {/* Cuadrícula de Tarjetas de Pedidos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {pedidosFiltrados.length === 0 ? (
           <div className="md:col-span-2 rounded-2xl bg-surface-container-low p-8 text-center text-[13px] text-on-surface-variant">
-            No hay pedidos en la categoría "{FILTROS.find((f) => f.id === filtro)?.label}" en este momento.
+            {pedidos === null
+              ? errorLista
+                ? 'Sin datos del servidor.'
+                : 'Cargando pedidos...'
+              : `No hay pedidos en la categoría "${FILTROS.find((f) => f.id === filtro)?.label}" en este momento.`}
           </div>
         ) : (
           pedidosFiltrados.map((pedido) => {
-            const badge = getEstadoBadge(pedido.estado)
+            const badge =
+              pedido.activo === false
+                ? { label: 'Cancelado', cls: 'bg-error-container text-on-error-container' }
+                : getEstadoBadge(pedido.estado)
             const esVentaDirecta = pedido.tipoVenta === 'existencia'
 
             return (
               <div
                 key={pedido.folio}
-                onClick={() => {
-                  setPedidoDetalle(pedido)
-                  setMostrarQrSaldo(false)
-                }}
+                onClick={() => abrirDetalle(pedido)}
                 className="group flex flex-col justify-between gap-3.5 rounded-2xl bg-surface-container-lowest p-4 md:p-5 shadow-sm ring-1 ring-surface-variant/60 hover:shadow-md hover:ring-primary/60 transition-all cursor-pointer"
               >
                 <div className="flex flex-col gap-2.5">
                   {/* Encabezado Folio, Tipo de Venta y Estado */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[13px] font-bold text-primary">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="whitespace-nowrap font-mono text-[13px] font-bold text-primary">
                         {pedido.folio}
                       </span>
                       <span className="text-[12px] font-semibold text-on-surface truncate">
@@ -238,7 +276,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                             : 'bg-indigo-100 text-indigo-800'
                         }`}
                       >
-                        {esVentaDirecta ? 'Existencia' : 'Encargo'}
+                        {esVentaDirecta ? 'Existencia' : pedido.tipoVenta === 'encargo' ? 'Encargo' : 'Tienda'}
                       </span>
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badge.cls}`}
@@ -267,7 +305,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       <span className="truncate">
                         {pedido.entrega === 'envio'
                           ? `Envío: ${pedido.direccion || 'CDMX'}`
-                          : `Pick-up: ${pedido.sucursalNombre || 'Atelier Roma Norte'}`}
+                          : `Pick-up: ${pedido.sucursalNombre || 'Atelier'}`}
                       </span>
                     </div>
                   </div>
@@ -290,7 +328,12 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       <span className="font-bold text-on-surface">{formatMxn(pedido.total)} MXN</span>
                     </div>
                     <div>
-                      {pedido.saldoRestante > 0 ? (
+                      {pedido.estadoPago === 'verificando' ? (
+                        <span className="font-bold text-amber-700 flex items-center gap-1">
+                          <Icon name="manage_search" className="text-[13px]" />
+                          Pago en revisión
+                        </span>
+                      ) : pedido.saldoRestante > 0 ? (
                         <span className="font-bold text-primary flex items-center gap-1">
                           <Icon name="qr_code_2" className="text-[13px]" />
                           Saldo: {formatMxn(pedido.saldoRestante)} MXN
@@ -310,16 +353,18 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       <Icon name="arrow_forward" className="text-[12px]" />
                     </span>
 
-                    <a
-                      href={waUrl(getMensajeWhatsApp(pedido), pedido.clienteTelefono)}
-                      onClick={(e) => e.stopPropagation()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 rounded-lg bg-tertiary/10 px-2.5 py-1.5 text-[11px] font-bold text-tertiary hover:bg-tertiary hover:text-on-tertiary transition-all"
-                    >
-                      <Icon name="chat" className="text-[14px]" />
-                      <span>{pedido.clienteTelefono}</span>
-                    </a>
+                    {pedido.clienteTelefono && (
+                      <a
+                        href={waUrl(getMensajeWhatsApp(pedido), pedido.clienteTelefono)}
+                        onClick={(e) => e.stopPropagation()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 rounded-lg bg-tertiary/10 px-2.5 py-1.5 text-[11px] font-bold text-tertiary hover:bg-tertiary hover:text-on-tertiary transition-all"
+                      >
+                        <Icon name="chat" className="text-[14px]" />
+                        <span>{pedido.clienteTelefono}</span>
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>
@@ -358,7 +403,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
 
               <button
                 type="button"
-                onClick={() => setPedidoDetalle(null)}
+                onClick={() => abrirDetalle(null)}
                 className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <Icon name="close" className="text-[20px]" />
@@ -367,120 +412,90 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
 
             {/* Contenido con Scroll */}
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-              {/* 1. SECCIÓN DE COBRO POR QR DEL SALDO PENDIENTE (SI HAY SALDO) */}
-              {pedidoDetalle.saldoRestante > 0 ? (
+              {errorDetalle && (
+                <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                  {errorDetalle}
+                </p>
+              )}
+              {/* 1. SECCIÓN DE COBRO DEL SALDO PENDIENTE (SI HAY SALDO) */}
+              {/* Con un pago en revisión no se ofrece ningún cobro nuevo (QR, push ni manual). */}
+              {pedidoDetalle.estadoPago === 'verificando' ? (
+                <RevisionPagos
+                  key={pedidoDetalle.id}
+                  ventaId={Number(pedidoDetalle.id)}
+                  onResuelto={() => recargarPedidos()}
+                />
+              ) : pedidoDetalle.activo === false ? (
+                <p className="rounded-2xl bg-error-container p-4 text-[12px] font-bold text-on-error-container">
+                  Venta cancelada. Los pagos recibidos se devuelven por fuera del sistema.
+                </p>
+              ) : pedidoDetalle.saldoRestante > 0 ? (
                 <div className="rounded-2xl border-2 border-primary/30 bg-gradient-to-b from-primary/5 via-surface-container-lowest to-surface-container-low p-4 sm:p-5 flex flex-col items-center text-center gap-3.5 shadow-sm">
                   <div className="flex items-center justify-between w-full border-b border-primary/10 pb-2">
                     <span className="text-[11px] font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
                       <Icon name="qr_code_scanner" className="text-[17px]" />
-                      Cobro por Código QR • Saldo Pendiente
+                      Cobro CoDi • Saldo Pendiente
                     </span>
                     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
                       Por Liquidar
                     </span>
                   </div>
 
-                  {!mostrarQrSaldo ? (
-                    /* BOTÓN PREVIO: GENERAR QR */
-                    <div className="flex flex-col items-center gap-3 w-full py-2">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-inner">
-                        <Icon name="qr_code_2" className="text-[34px]" />
-                      </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                      Saldo Pendiente de Cobro:
+                    </span>
+                    <p className="font-headline text-2xl sm:text-3xl font-bold text-primary mt-0.5">
+                      {formatMxnExact(pedidoDetalle.saldoRestante)}
+                    </p>
+                  </div>
 
-                      <div>
-                        <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
-                          Saldo Pendiente de Cobro:
-                        </span>
-                        <p className="font-headline text-2xl sm:text-3xl font-bold text-primary mt-0.5">
-                          {formatMxn(pedidoDetalle.saldoRestante)} <span className="text-[13px] font-normal">MXN</span>
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant mt-1.5 max-w-sm mx-auto leading-relaxed">
-                          Presiona el botón para generar el código QR y mostrarlo al cliente para su escaneo directo en mostrador o entrega.
-                        </p>
-                      </div>
+                  <button
+                    type="button"
+                    onClick={handleCobrarConQr}
+                    disabled={procesandoPago}
+                    className="flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-[13px] font-bold text-on-primary shadow-md hover:bg-primary/95 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <Icon name={procesandoPago ? 'sync' : 'qr_code'} className={`text-[19px] ${procesandoPago ? 'animate-spin' : ''}`} />
+                    <span>
+                      Cobrar con QR ({formatMxnExact(pedidoDetalle.montoPorPagar ?? pedidoDetalle.saldoRestante)})
+                    </span>
+                  </button>
 
+                  <div className="w-full border-t border-primary/10 pt-3">
+                    <p className="mb-2 text-[11px] text-on-surface-variant">
+                      ¿Te pagaron por fuera de CoDi? Regístralo como pago manual:
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2 w-full">
                       <button
                         type="button"
-                        onClick={() => setMostrarQrSaldo(true)}
-                        className="mt-1 flex min-h-11 w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-[13px] font-bold text-on-primary shadow-md hover:bg-primary/95 active:scale-95 transition-all cursor-pointer"
+                        onClick={() => handlePagoManual('efectivo')}
+                        disabled={procesandoPago}
+                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-surface-container-high px-4 py-2.5 text-[12px] font-bold text-on-surface hover:bg-surface-variant active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
                       >
-                        <Icon name="qr_code" className="text-[19px]" />
-                        <span>Generar QR ({formatMxn(pedidoDetalle.saldoRestante)} MXN)</span>
+                        <Icon name="payments" className="text-[17px]" />
+                        <span>Recibí efectivo</span>
                       </button>
-                    </div>
-                  ) : (
-                    /* CÓDIGO QR VISIBLE Y BOTONES DE CONFIRMACIÓN */
-                    <div className="flex flex-col items-center gap-3 w-full animate-fade-in">
-                      {/* Código QR limpio para que el cliente lo escanee con su propio teléfono */}
-                      <div className="rounded-2xl bg-white p-3.5 shadow-md ring-1 ring-black/10">
-                        <QRCodeSVG
-                          value={qrDataSaldo}
-                          size={155}
-                          level="M"
-                          marginSize={1}
-                          className="rounded-lg"
-                        />
-                        <div className="mt-2 flex items-center justify-center gap-1 text-zinc-600">
-                          <Icon name="photo_camera" className="text-[13px]" />
-                          <span className="text-[9px] font-bold uppercase tracking-wider">
-                            Escanear con celular
-                          </span>
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] font-bold text-on-surface-variant uppercase block">
-                          Monto exacto a cobrar al cliente:
-                        </span>
-                        <p className="font-headline text-2xl font-bold text-primary">
-                          {formatMxn(pedidoDetalle.saldoRestante)} <span className="text-[12px] font-normal">MXN</span>
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant mt-1 max-w-sm">
-                          Muestra este código al cliente para cobrar al instante sin necesidad de datos bancarios.
-                        </p>
-                      </div>
-
-                      {/* Botones de Confirmación Automática */}
-                      <div className="flex flex-col sm:flex-row gap-2 w-full pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleLiquidarSaldoAutomatico(false)}
-                          disabled={procesandoPago}
-                          className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-bold text-on-primary shadow-sm hover:bg-primary/95 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
-                        >
-                          {procesandoPago ? (
-                            <>
-                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                              <span>Registrando pago...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Icon name="check_circle" className="text-[18px]" />
-                              <span>Confirmar Cobro (Liquidar 100%)</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleLiquidarSaldoAutomatico(true)}
-                          disabled={procesandoPago}
-                          className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-[13px] font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
-                        >
-                          <Icon name="task_alt" className="text-[18px]" />
-                          <span>Liquidar y Marcar Entregado</span>
-                        </button>
-                      </div>
-
                       <button
                         type="button"
-                        onClick={() => setMostrarQrSaldo(false)}
-                        className="text-[11px] font-semibold text-on-surface-variant hover:text-primary transition-colors pt-1 cursor-pointer"
+                        onClick={() => handlePagoManual('transferencia')}
+                        disabled={procesandoPago}
+                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-surface-container-high px-4 py-2.5 text-[12px] font-bold text-on-surface hover:bg-surface-variant active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
                       >
-                        Ocultar QR
+                        <Icon name="account_balance" className="text-[17px]" />
+                        <span>Recibí transferencia</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePagoManual('efectivo', true)}
+                        disabled={procesandoPago}
+                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-[12px] font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+                      >
+                        <Icon name="task_alt" className="text-[17px]" />
+                        <span>Efectivo y entregado</span>
                       </button>
                     </div>
-                  )}
+                  </div>
                 </div>
               ) : (
                 /* ESTADO 100% LIQUIDADO */
@@ -511,6 +526,14 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                     </button>
                   )}
                 </div>
+              )}
+
+              {pedidoDetalle.activo !== false && (
+                <CancelarVenta
+                  ventaId={Number(pedidoDetalle.id)}
+                  folio={pedidoDetalle.folio}
+                  onCancelada={() => recargarPedidos()}
+                />
               )}
 
               {/* 2. Control de Estado de Confección & Entrega */}
@@ -584,7 +607,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                   </p>
                   <p className="flex items-center gap-1.5 text-tertiary font-semibold">
                     <Icon name="chat" className="text-[15px]" />
-                    {pedidoDetalle.clienteTelefono}
+                    {pedidoDetalle.clienteTelefono || 'Sin teléfono'}
                   </p>
                   <p className="text-on-surface-variant text-[11px]">
                     Modalidad:{' '}
@@ -608,7 +631,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       : 'Recoger en mostrador / Atelier'}
                   </p>
                   <p className="text-on-surface-variant text-[11px]">
-                    Destino: {pedidoDetalle.direccion || 'Atelier Roma Norte'}
+                    Destino: {pedidoDetalle.direccion || pedidoDetalle.sucursalNombre || 'Por confirmar'}
                   </p>
                 </div>
               </div>
@@ -689,7 +712,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                 <div className="flex items-center justify-between">
                   <span className="text-on-surface-variant">Abonado / Pagado:</span>
                   <span className="font-bold text-tertiary">
-                    {formatMxnExact(pedidoDetalle.pagadoHoy)} MXN
+                    {formatMxnExact(pedidoDetalle.pagadoHoy)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-1 border-t border-surface-variant/40">
@@ -707,19 +730,23 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
 
             {/* Footer de Acciones del Modal */}
             <div className="flex items-center justify-between border-t border-surface-variant/40 bg-surface-container-low px-6 py-3.5">
-              <a
-                href={waUrl(getMensajeWhatsApp(pedidoDetalle), pedidoDetalle.clienteTelefono)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1.5 rounded-xl bg-tertiary px-4 py-2.5 text-[12px] font-bold text-on-tertiary shadow-sm hover:opacity-95"
-              >
-                <Icon name="chat" className="text-[16px]" />
-                Actualizar por WhatsApp
-              </a>
+              {pedidoDetalle.clienteTelefono ? (
+                <a
+                  href={waUrl(getMensajeWhatsApp(pedidoDetalle), pedidoDetalle.clienteTelefono)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 rounded-xl bg-tertiary px-4 py-2.5 text-[12px] font-bold text-on-tertiary shadow-sm hover:opacity-95"
+                >
+                  <Icon name="chat" className="text-[16px]" />
+                  Actualizar por WhatsApp
+                </a>
+              ) : (
+                <span />
+              )}
 
               <button
                 type="button"
-                onClick={() => setPedidoDetalle(null)}
+                onClick={() => abrirDetalle(null)}
                 className="rounded-xl bg-surface-container px-4 py-2.5 text-[12px] font-bold text-on-surface hover:bg-surface-variant"
               >
                 Cerrar Detalle
@@ -727,6 +754,17 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
             </div>
           </div>
         </div>
+      )}
+
+      {cobro && (
+        <CobroVentaModal
+          ventaId={cobro.ventaId}
+          cobroId={cobro.cobroId}
+          onClose={() => {
+            setCobro(null)
+            recargarPedidos()
+          }}
+        />
       )}
     </div>
   )

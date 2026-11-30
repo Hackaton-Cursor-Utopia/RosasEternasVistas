@@ -2,88 +2,57 @@ import { api } from './client'
 import { USE_MOCKS } from '../lib/env'
 import {
   obtenerPedidosLocales,
-  guardarPedidoLocal,
   cambiarEstadoPedido,
   liquidarSaldoPedido,
   type PedidoGuardado,
 } from '../lib/ordersStorage'
 
+/*
+ * Libro de pedidos (requiere sesión). Con el servidor real no se guarda copia en
+ * el navegador: los datos de clientes no deben quedar en el dispositivo y un
+ * fallo se muestra, no se disimula.
+ */
+
+export type EstadoOperativo = 'taller' | 'listo' | 'envio' | 'entregado'
+
 export async function fetchPedidos(): Promise<PedidoGuardado[]> {
   if (USE_MOCKS) {
     return obtenerPedidosLocales()
   }
-
-  try {
-    const pedidos = await api.get<PedidoGuardado[]>('/pedidos')
-    if (Array.isArray(pedidos) && pedidos.length > 0) {
-      // Sincronizar en localStorage para redundancia offline
-      pedidos.forEach((p) => guardarPedidoLocal(p))
-      return pedidos
-    }
-  } catch (err) {
-    console.warn('Fallo al conectar con /api/pedidos, usando almacenamiento local:', err)
-  }
-  return obtenerPedidosLocales()
-}
-
-export async function createPedido(pedido: PedidoGuardado): Promise<PedidoGuardado> {
-  // Siempre guardar copia local inmediata
-  guardarPedidoLocal(pedido)
-
-  if (!USE_MOCKS) {
-    try {
-      const res = await api.post<PedidoGuardado>('/pedidos', pedido)
-      if (res && res.folio) {
-        guardarPedidoLocal(res)
-        return res
-      }
-    } catch (err) {
-      console.warn('Error al enviar pedido a la API:', err)
-    }
-  }
-  return pedido
+  return api.get<PedidoGuardado[]>('/pedidos')
 }
 
 export async function updateEstadoPedido(
   folio: string,
-  nuevoEstado: 'taller' | 'listo' | 'envio' | 'entregado'
-): Promise<PedidoGuardado | null> {
-  const localActualizado = cambiarEstadoPedido(folio, nuevoEstado)
-
-  if (!USE_MOCKS) {
-    try {
-      const res = await api.patch<{ ok: boolean; pedido: PedidoGuardado }>(
-        `/pedidos/${folio}/estado`,
-        { estado: nuevoEstado }
-      )
-      if (res?.pedido) {
-        guardarPedidoLocal(res.pedido)
-        return res.pedido
-      }
-    } catch (err) {
-      console.warn('Error al actualizar estado en la API:', err)
-    }
+  nuevoEstado: EstadoOperativo,
+): Promise<PedidoGuardado> {
+  if (USE_MOCKS) {
+    const local = cambiarEstadoPedido(folio, nuevoEstado)
+    if (!local) throw new Error('Pedido no encontrado.')
+    return local
   }
-  return localActualizado
+  const res = await api.patch<{ ok: boolean; pedido: PedidoGuardado }>(
+    `/pedidos/${encodeURIComponent(folio)}/estado`,
+    { estado: nuevoEstado },
+  )
+  window.dispatchEvent(new Event('pedidos-updated'))
+  return res.pedido
 }
 
+/** Registra el saldo como pago MANUAL (efectivo o transferencia). No es un cobro CoDi. */
 export async function liquidarSaldoPedidoApi(
-  folio: string
-): Promise<PedidoGuardado | null> {
-  const localActualizado = liquidarSaldoPedido(folio)
-
-  if (!USE_MOCKS) {
-    try {
-      const res = await api.post<{ ok: boolean; pedido: PedidoGuardado }>(
-        `/pedidos/${folio}/liquidar`
-      )
-      if (res?.pedido) {
-        guardarPedidoLocal(res.pedido)
-        return res.pedido
-      }
-    } catch (err) {
-      console.warn('Error al liquidar saldo en la API:', err)
-    }
+  folio: string,
+  metodo: 'efectivo' | 'transferencia',
+): Promise<PedidoGuardado> {
+  if (USE_MOCKS) {
+    const local = liquidarSaldoPedido(folio)
+    if (!local) throw new Error('Pedido no encontrado.')
+    return local
   }
-  return localActualizado
+  const res = await api.post<{ ok: boolean; pedido: PedidoGuardado }>(
+    `/pedidos/${encodeURIComponent(folio)}/liquidar`,
+    { metodo },
+  )
+  window.dispatchEvent(new Event('pedidos-updated'))
+  return res.pedido
 }

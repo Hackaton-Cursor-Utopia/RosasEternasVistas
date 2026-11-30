@@ -1,63 +1,96 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { PanelPage } from '../PanelPage'
 import { Icon } from '../../components/ui/Icon'
+import { PaymentAlerts } from '../../components/panel/PaymentAlerts'
 import { ATELIER } from '../../lib/atelier'
+import { USE_MOCKS } from '../../lib/env'
+import { cerrarSesion, iniciarSesion, sesionActual, type Usuario } from '../../api/auth'
+import { EVENTO_SIN_SESION, mensajeError } from '../../api/client'
 
 export function EquipoApp() {
-  const [autenticado, setAutenticado] = useState<boolean>(() => {
-    return sessionStorage.getItem('de-equipo-auth') === 'true'
-  })
-  const [usuario, setUsuario] = useState('miguel')
-  const [password, setPassword] = useState('1234')
+  // undefined: comprobando la sesión; null: sin sesión.
+  const [sesion, setSesion] = useState<Usuario | null | undefined>(undefined)
+  const [usuario, setUsuario] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
 
-  const handleLogin = (e: FormEvent) => {
+  const comprobar = useCallback(() => {
+    sesionActual().then(setSesion, (err: unknown) => {
+      setError(mensajeError(err, 'No se pudo comprobar la sesión.'))
+      setSesion(null)
+    })
+  }, [])
+
+  useEffect(comprobar, [comprobar])
+
+  // Cualquier 401 de una pantalla del panel regresa aquí mismo, sin redirigir.
+  useEffect(() => {
+    const alExpirar = () => {
+      setSesion((actual) => {
+        if (actual) setError('Tu sesión expiró. Inicia sesión de nuevo.')
+        return actual ? null : actual
+      })
+    }
+    window.addEventListener(EVENTO_SIN_SESION, alExpirar)
+    return () => window.removeEventListener(EVENTO_SIN_SESION, alExpirar)
+  }, [])
+
+  const handleLogin = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setCargando(true)
-
-    const userClean = usuario.trim().toLowerCase()
-    const passClean = password.trim()
-
-    setTimeout(() => {
-      // Credenciales válidas: miguel / 1234 o admin / atelier
-      if (
-        (userClean === 'miguel' && (passClean === '1234' || passClean === 'atelier')) ||
-        (userClean === 'admin' && (passClean === '1234' || passClean === 'atelier' || passClean === 'admin'))
-      ) {
-        setAutenticado(true)
-        sessionStorage.setItem('de-equipo-auth', 'true')
-      } else {
-        setError('Credenciales incorrectas. Usa miguel / 1234')
-      }
+    try {
+      const user = await iniciarSesion(usuario.trim(), password)
+      setPassword('')
+      setSesion(user)
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo iniciar sesión.'))
+    } finally {
       setCargando(false)
-    }, 250)
+    }
   }
 
-  const handleLogout = () => {
-    setAutenticado(false)
-    sessionStorage.removeItem('de-equipo-auth')
+  const handleLogout = async () => {
+    try {
+      await cerrarSesion()
+      setError(null)
+      setSesion(null)
+    } catch (err) {
+      window.alert(mensajeError(err, 'No se pudo cerrar la sesión.'))
+    }
   }
 
-  if (autenticado) {
+  if (sesion === undefined) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-surface text-[13px] text-on-surface-variant">
+        Comprobando tu sesión...
+      </div>
+    )
+  }
+
+  if (sesion) {
     return (
       <div className="relative min-h-dvh">
         {/* Barra superior de sesión activa del equipo */}
-        <div className="bg-inverse-surface text-surface px-4 py-2 text-[12px] flex items-center justify-between sticky top-0 z-50 shadow-md">
-          <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-tertiary-fixed animate-pulse" />
-            <span className="font-bold">Sesión Activa: Taller Dulce Eternidad (Miguel)</span>
+        <div className="bg-inverse-surface text-surface px-4 py-2 text-[12px] flex items-center justify-between gap-2 sticky top-0 z-50 shadow-md">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-tertiary-fixed animate-pulse" />
+            <span className="truncate font-bold">
+              Sesión Activa: {sesion.name}
+              {USE_MOCKS ? ' (datos de prueba)' : ''}
+            </span>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex items-center gap-1.5 rounded-lg bg-surface-variant/20 px-3 py-1 text-[11px] font-bold text-on-primary-container hover:bg-surface-variant/40 transition-colors"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-variant/20 px-3 py-1 text-[11px] font-bold text-on-primary-container hover:bg-surface-variant/40 transition-colors"
           >
             <Icon name="logout" className="text-[14px]" />
             Cerrar Sesión
           </button>
         </div>
+        <PaymentAlerts />
         <PanelPage />
       </div>
     )
@@ -75,7 +108,7 @@ export function EquipoApp() {
         </div>
 
         {error && (
-          <div className="mt-4 rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container text-center">
+          <div role="alert" className="mt-4 rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container text-center">
             {error}
           </div>
         )}
@@ -92,7 +125,9 @@ export function EquipoApp() {
                 required
                 value={usuario}
                 onChange={(e) => setUsuario(e.target.value)}
-                placeholder="miguel"
+                autoComplete="username"
+                autoCapitalize="none"
+                placeholder="Tu usuario"
                 className="w-full bg-transparent text-[13px] text-on-surface outline-none font-medium"
               />
             </div>
@@ -109,14 +144,11 @@ export function EquipoApp() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="1234"
+                autoComplete="current-password"
+                placeholder="Tu contraseña"
                 className="w-full bg-transparent text-[13px] text-on-surface outline-none font-medium"
               />
             </div>
-          </div>
-
-          <div className="rounded-xl bg-secondary-container/20 p-2.5 text-center text-[11px] text-on-surface-variant">
-            <span>Credenciales por defecto: <strong>miguel</strong> / <strong>1234</strong></span>
           </div>
 
           <button

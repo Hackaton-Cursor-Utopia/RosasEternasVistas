@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { MetodoEntrega, ModalidadPago, Producto } from '../types/models'
 
-const STORAGE_KEY = 'de-checkout'
+// v2: los ramos personalizados guardan su configuración para que el servidor los cobre.
+const STORAGE_KEY = 'de-checkout-v2'
 
 export type CheckoutState = {
   product: Producto | null

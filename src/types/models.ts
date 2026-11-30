@@ -37,6 +37,28 @@ export interface Producto {
   ivaIncluido: boolean
   creadoEn: string
   actualizadoEn: string
+  /** Solo en ramos diseñados en el Taller: lo que se manda al servidor para cobrarlo. */
+  personalizacion?: Personalizacion
+}
+
+export interface Dedicatoria {
+  to?: string
+  from?: string
+  message?: string
+}
+
+export interface Personalizacion {
+  rosas: number
+  /** Claves de los catálogos del servidor. */
+  colorRosas?: string
+  papel?: string
+  liston?: string
+  extras: string[]
+  dedicatoria?: Dedicatoria
+  /** Textos para mostrar (incluyen el bicolor, que el servidor guarda como nota). */
+  textoRosas: string
+  textoPapel: string
+  textoMono: string
 }
 
 export interface Arreglo extends Producto {
@@ -140,4 +162,122 @@ export interface UploadImageResponse {
 export interface ErrorRespuesta {
   error?: string
   mensaje?: string
+}
+
+// --- Contrato de ventas y cobros (Backend/docs/API.md). Dinero como texto. ---
+
+export interface RenglonVenta {
+  product_id?: number
+  custom?: {
+    roses: number
+    name?: string
+    ribbon?: string
+    paper?: string
+    rose_color?: string
+  }
+  qty: number
+  extras?: Array<{ key: string }>
+  dedication?: Dedicatoria
+  description?: string
+  made_to_order?: boolean
+}
+
+export type TipoEntregaApi = 'pickup' | 'delivery'
+
+export interface EntregaVenta {
+  type: TipoEntregaApi
+  branch_name?: string
+  address?: {
+    street: string
+    interior?: string
+    neighborhood: string
+    postal_code: string
+    references?: string
+  }
+}
+
+export interface ClienteVenta {
+  name: string
+  phone: string
+  email?: string
+  accepts_whatsapp?: boolean
+}
+
+export interface Cotizacion {
+  items: Array<{
+    name: string
+    qty: number
+    unit_price: string
+    line_total: string
+    extras: Array<{ key: string; name: string; qty: number; line_total: string }>
+  }>
+  subtotal: string
+  extras_total: string
+  tax_total: string
+  shipping_cost: string
+  total: string
+  deposit_allowed: boolean
+  deposit_percent: string
+  deposit_amount: string | null
+}
+
+export type MetodoCobro = 'codi_qr' | 'codi_push' | 'printed_qr' | 'manual'
+export type EstadoVenta = 'pending' | 'paid' | 'expired' | 'cancelled'
+export type EstadoPagoVenta = 'pending' | 'partial' | 'paid' | 'revisar'
+
+export interface Cobro {
+  id: number
+  kind: 'deposit' | 'balance' | 'full'
+  method: MetodoCobro
+  status: 'pending' | 'paid' | 'expired' | 'cancelled'
+  amount: string
+  amount_received?: string | null
+  qr_string: string | null
+  push_phone_masked: string | null
+  expires_at: string | null
+  paid_at: string | null
+  counted: boolean
+  review_reason: string | null
+  review_resolution: string | null
+}
+
+export interface Venta {
+  id: number
+  folio: string
+  status: EstadoVenta
+  order_status: string
+  payment_status: EstadoPagoVenta
+  payment_plan: 'full' | 'deposit'
+  total: string
+  shipping_cost: string
+  tax_total: string
+  amount_paid: string
+  balance: string
+  customer: { id: number; name: string; phone: string | null; walk_in: boolean }
+  payments: Cobro[]
+}
+
+export interface CobroTienda {
+  method: MetodoCobro
+  status: Cobro['status']
+  amount: string
+  qr_string: string | null
+  push_phone_masked: string | null
+  expires_at: string | null
+}
+
+export interface PedidoTienda {
+  order_number: number
+  folio: string
+  status: EstadoVenta
+  payment_status: EstadoPagoVenta
+  order_status: string
+  total: string
+  shipping_cost: string
+  amount_paid: string
+  balance: string
+  items: Array<{ name: string; qty: number; unit_price: string; extras: string[] }>
+  payment: CobroTienda | null
+  can_retry: boolean
+  created_at?: string
 }

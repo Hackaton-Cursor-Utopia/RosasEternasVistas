@@ -1,16 +1,14 @@
-import { useState, useEffect, type ChangeEvent, type FormEvent } from 'react'
+import { useState, useEffect, useRef, type ChangeEvent, type FormEvent } from 'react'
 import {
   createProducto,
   uploadProductoImagen,
   fetchProductos,
-  obtenerProductosMemoria,
-  toggleAgotadoProducto,
-  actualizarProductoCatalogo,
+  actualizarProducto,
+  type CambiosProducto,
 } from '../../api/products'
-import { fetchCatalogos, type CatalogosAgrupados } from '../../api/catalogos'
-import { isApiError } from '../../api/client'
+import { fetchCatalogos, opcionesActivas, type CatalogosAgrupados } from '../../api/catalogos'
+import { isApiError, mensajeError } from '../../api/client'
 import { Icon } from '../ui/Icon'
-import { COLECCIONES, OCASIONES } from '../../lib/atelier'
 import { formatMxn } from '../../lib/format'
 import type { EstadoCatalogo, Producto } from '../../types/models'
 
@@ -28,7 +26,9 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
   // Estados para Alta de Nuevo Ramo
   const [nombre, setNombre] = useState('')
   const [descripcion, setDescripcion] = useState('')
-  const [precioUnitario, setPrecioUnitario] = useState<number>(850)
+  // Texto para no imponer un valor inicial; acepta desde $0.01 (prueba real).
+  const [precioUnitario, setPrecioUnitario] = useState('')
+  const enCurso = useRef(false)
   const [piezas, setPiezas] = useState<number>(12)
   const [ocasion, setOcasion] = useState<string>('san-valentin')
   const [coleccion, setColeccion] = useState<string>('clasicos')
@@ -45,27 +45,43 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
   const [creado, setCreado] = useState<Producto | null>(null)
 
   // Estados para Administrar Catálogo & Agotados
-  const [catalogo, setCatalogo] = useState<Producto[]>([])
+  const [inventario, setCatalogo] = useState<Producto[] | null>(null)
+  const catalogo = inventario ?? []
+  const [errorCarga, setErrorCarga] = useState<string | null>(null)
+  const [errorOpciones, setErrorOpciones] = useState<string | null>(null)
   const [filtroAdmin, setFiltroAdmin] = useState<FiltroAdmin>('todos')
   const [busquedaAdmin, setBusquedaAdmin] = useState('')
   const [mensajeAdmin, setMensajeAdmin] = useState<string | null>(null)
+  const [errorAdmin, setErrorAdmin] = useState<string | null>(null)
   const [catalogosBD, setCatalogosBD] = useState<CatalogosAgrupados>({})
 
   const recargarCatalogo = async () => {
     try {
       const items = await fetchProductos()
       setCatalogo(items)
-    } catch {
-      setCatalogo(obtenerProductosMemoria())
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(mensajeError(err, 'No se pudo cargar el inventario.'))
     }
   }
 
+  const cargarOpciones = () =>
+    fetchCatalogos().then(
+      (datos) => {
+        setCatalogosBD(datos)
+        setErrorOpciones(null)
+      },
+      (err: unknown) => {
+        setErrorOpciones(mensajeError(err, 'No se pudieron cargar las ocasiones y colecciones.'))
+      },
+    )
+
   useEffect(() => {
     recargarCatalogo()
-    fetchCatalogos().then(setCatalogosBD)
+    cargarOpciones()
     const handleUpdate = () => {
       recargarCatalogo()
-      fetchCatalogos().then(setCatalogosBD)
+      cargarOpciones()
     }
     window.addEventListener('catalogo-updated', handleUpdate)
     window.addEventListener('catalogos-updated', handleUpdate)
@@ -75,32 +91,51 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
     }
   }, [])
 
-  const listaOcasiones = catalogosBD.Ocasiones && catalogosBD.Ocasiones.length > 0
-    ? catalogosBD.Ocasiones.map((o) => ({ id: o.clave, label: o.nombre }))
-    : OCASIONES
+  // Solo opciones activas: una pausada no debe asignarse a un ramo nuevo.
+  const listaOcasiones = opcionesActivas(catalogosBD.Ocasiones).map((o) => ({
+    id: o.clave,
+    label: o.nombre,
+  }))
+  const listaColecciones = opcionesActivas(catalogosBD.Colecciones).map((c) => ({
+    id: c.clave,
+    label: c.nombre,
+  }))
 
-  const listaColecciones = catalogosBD.Colecciones && catalogosBD.Colecciones.length > 0
-    ? catalogosBD.Colecciones.map((c) => ({ id: c.clave, label: c.nombre }))
-    : COLECCIONES
-
-  const handleToggleAgotado = (id: string, nombreRamo: string) => {
-    const res = toggleAgotadoProducto(id)
-    if (res) {
-      recargarCatalogo()
-      const nuevoEstadoTexto = res.estado === 'agotado' ? 'Agotado (WhatsApp activo)' : 'Disponible en tienda'
-      setMensajeAdmin(`"${nombreRamo}" marcado como ${nuevoEstadoTexto}`)
+  const guardarCambios = async (id: string, cambios: CambiosProducto, aviso: string) => {
+    setErrorAdmin(null)
+    try {
+      await actualizarProducto(id, cambios)
+      await recargarCatalogo()
+      setMensajeAdmin(aviso)
       setTimeout(() => setMensajeAdmin(null), 3500)
+    } catch (err) {
+      setErrorAdmin(mensajeError(err, 'No se pudo guardar el cambio.'))
     }
   }
 
-  const handleCambiarStockManual = (id: string, nuevoStock: number) => {
-    const estadoCalc: EstadoCatalogo = nuevoStock <= 0 ? 'agotado' : 'activo'
-    actualizarProductoCatalogo(id, {
-      stock: Math.max(0, nuevoStock),
-      estado: estadoCalc,
-      badge: estadoCalc === 'agotado' ? 'Agotado' : undefined,
-    })
-    recargarCatalogo()
+  const handleToggleAgotado = (ramo: Producto) => {
+    const noDisponible = ramo.estado !== 'activo' || ramo.stock === 0
+    if (!noDisponible) {
+      void guardarCambios(ramo.id, { estado: 'agotado' }, `"${ramo.nombre}" marcado como Agotado`)
+      return
+    }
+    let stock = ramo.stock
+    if (stock <= 0) {
+      const respuesta = window.prompt(`¿Cuántas piezas de "${ramo.nombre}" hay disponibles?`, '1')
+      if (respuesta === null) return
+      stock = Number(respuesta)
+      if (!Number.isInteger(stock) || stock <= 0) {
+        setErrorAdmin('Escribe un número entero de piezas mayor que cero.')
+        return
+      }
+    }
+    void guardarCambios(ramo.id, { estado: 'activo', stock }, `"${ramo.nombre}" disponible en tienda`)
+  }
+
+  const handleCambiarStockManual = (ramo: Producto, texto: string) => {
+    const stock = Number(texto)
+    if (texto === '' || !Number.isInteger(stock) || stock < 0 || stock === ramo.stock) return
+    void guardarCambios(ramo.id, { stock }, `Existencias de "${ramo.nombre}": ${stock}`)
   }
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -138,6 +173,14 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
       return
     }
 
+    const precio = Number(precioUnitario)
+    if (!Number.isFinite(precio) || precio < 0.01) {
+      setErrorGeneral('Escribe el precio del ramo (desde $0.01).')
+      return
+    }
+
+    if (enCurso.current) return
+    enCurso.current = true
     setSubmitting(true)
     setErrorGeneral(null)
 
@@ -147,10 +190,13 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
       const nuevo = await createProducto({
         nombre: nombre.trim(),
         descripcion: descripcion.trim(),
-        precioUnitario: Number(precioUnitario),
+        precioUnitario: precio,
         piezas: Number(piezas),
-        ocasion,
-        coleccion,
+        // Si la opción elegida está pausada, se toma la primera activa (la que se ve).
+        ocasion: listaOcasiones.some((o) => o.id === ocasion) ? ocasion : (listaOcasiones[0]?.id ?? 'todas'),
+        coleccion: listaColecciones.some((c) => c.id === coleccion)
+          ? coleccion
+          : (listaColecciones[0]?.id ?? ''),
         image_url: imageUrl,
         estado: isAgotado ? 'agotado' : 'activo',
         stock: isAgotado ? 0 : Number(stock),
@@ -168,6 +214,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
         setErrorGeneral('Error al guardar el nuevo ramo.')
       }
     } finally {
+      enCurso.current = false
       setSubmitting(false)
     }
   }
@@ -175,7 +222,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
   const handleReset = () => {
     setNombre('')
     setDescripcion('')
-    setPrecioUnitario(850)
+    setPrecioUnitario('')
     setPiezas(12)
     setEstadoDisponibilidad('activo')
     setStock(1)
@@ -310,7 +357,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
               }`}
             >
               <Icon name="inventory_2" className="text-[16px]" />
-              <span>Gestionar Agotados ({totalAgotados})</span>
+              <span>Gestionar Agotados ({inventario ? totalAgotados : '—'})</span>
             </button>
           </div>
 
@@ -330,8 +377,17 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
       {tabActual === 'alta' && (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           {errorGeneral && (
-            <div className="rounded-xl bg-error-container p-3.5 text-[12px] text-on-error-container font-semibold">
+            <div role="alert" className="rounded-xl bg-error-container p-3.5 text-[12px] text-on-error-container font-semibold">
               {errorGeneral}
+            </div>
+          )}
+
+          {errorOpciones && (
+            <div role="alert" className="rounded-xl bg-error-container p-3.5 text-[12px] text-on-error-container font-semibold">
+              {errorOpciones}{' '}
+              <button type="button" onClick={() => cargarOpciones()} className="underline">
+                Reintentar
+              </button>
             </div>
           )}
 
@@ -497,10 +553,13 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                     <span className="text-[12px] font-bold text-primary mr-1">$</span>
                     <input
                       type="number"
-                      min={50}
+                      min="0.01"
+                      step="0.01"
+                      inputMode="decimal"
                       required
+                      placeholder="0.00"
                       value={precioUnitario}
-                      onChange={(e) => setPrecioUnitario(Number(e.target.value))}
+                      onChange={(e) => setPrecioUnitario(e.target.value)}
                       className="w-full bg-transparent text-[13px] font-bold text-on-surface outline-none"
                     />
                   </div>
@@ -578,6 +637,12 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
       {/* PESTAÑA 2: GESTIONAR RAMOS & AGOTADOS */}
       {tabActual === 'administrar' && (
         <div className="flex flex-col gap-4">
+          {errorAdmin && (
+            <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-bold text-on-error-container">
+              {errorAdmin}
+            </div>
+          )}
+
           {mensajeAdmin && (
             <div className="rounded-xl bg-tertiary-fixed/30 border border-tertiary/20 p-3 text-[12px] font-bold text-tertiary animate-fade-in flex items-center gap-2">
               <Icon name="info" className="text-[17px]" />
@@ -597,7 +662,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                     : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                 }`}
               >
-                Todos ({catalogo.length})
+                Todos ({inventario ? catalogo.length : '—'})
               </button>
               <button
                 type="button"
@@ -608,7 +673,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                     : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                 }`}
               >
-                Disponibles ({totalDisponibles})
+                Disponibles ({inventario ? totalDisponibles : '—'})
               </button>
               <button
                 type="button"
@@ -619,7 +684,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                     : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                 }`}
               >
-                Agotados ({totalAgotados})
+                Agotados ({inventario ? totalAgotados : '—'})
               </button>
             </div>
 
@@ -637,13 +702,23 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
 
           {/* Listado de Ramos */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {ramosFiltradosAdmin.length === 0 ? (
+            {!inventario || errorCarga ? (
+              <div role="status" className="col-span-full rounded-2xl bg-surface-container-low p-8 text-center text-[13px] text-on-surface-variant">
+                <p>{errorCarga ?? 'Cargando inventario...'}</p>
+                {errorCarga && (
+                  <button type="button" onClick={() => recargarCatalogo()} className="mt-3 rounded-xl bg-primary px-4 py-2 text-[12px] font-bold text-on-primary">
+                    Reintentar
+                  </button>
+                )}
+              </div>
+            ) : ramosFiltradosAdmin.length === 0 ? (
               <div className="col-span-full rounded-2xl bg-surface-container-low p-8 text-center text-[13px] text-on-surface-variant">
                 No se encontraron ramos con los filtros seleccionados.
               </div>
             ) : (
               ramosFiltradosAdmin.map((ramo) => {
-                const esAgotado = ramo.estado === 'agotado' || ramo.stock === 0
+                const inactivo = ramo.estado === 'inactivo'
+                const esAgotado = inactivo || ramo.estado === 'agotado' || ramo.stock === 0
                 return (
                   <article
                     key={ramo.id}
@@ -685,7 +760,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                                   : 'bg-emerald-100 text-emerald-800'
                               }`}
                             >
-                              {esAgotado ? 'Agotado' : `${ramo.stock} en stock`}
+                              {inactivo ? 'Inactivo' : esAgotado ? 'Agotado' : `${ramo.stock} en stock`}
                             </span>
                           </div>
                           <h4 className="font-headline text-[13px] font-bold text-on-surface truncate mt-0.5">
@@ -706,8 +781,13 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                               <input
                                 type="number"
                                 min={0}
-                                value={ramo.stock}
-                                onChange={(e) => handleCambiarStockManual(ramo.id, Number(e.target.value))}
+                                key={ramo.stock}
+                                defaultValue={ramo.stock}
+                                // Se guarda al salir del campo o con Enter, no en cada tecla.
+                                onBlur={(e) => handleCambiarStockManual(ramo, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') e.currentTarget.blur()
+                                }}
                                 className="w-12 rounded bg-surface-container-low px-1 py-0.5 text-center text-[11px] font-bold text-on-surface ring-1 ring-surface-variant outline-none"
                               />
                             </div>
@@ -720,13 +800,17 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                     <div className="pt-2 border-t border-surface-variant/40 flex items-center justify-between gap-2">
                       <span className="text-[10px] text-on-surface-variant">
                         Estado en tienda: <strong className={esAgotado ? 'text-error' : 'text-emerald-700'}>
-                          {esAgotado ? 'Agotado (Aviso WhatsApp)' : 'Disponible (Compra activa)'}
+                          {inactivo
+                            ? 'Inactivo (no se muestra)'
+                            : esAgotado
+                              ? 'Agotado (Aviso WhatsApp)'
+                              : 'Disponible (Compra activa)'}
                         </strong>
                       </span>
 
                       <button
                         type="button"
-                        onClick={() => handleToggleAgotado(ramo.id, ramo.nombre)}
+                        onClick={() => handleToggleAgotado(ramo)}
                         className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all active:scale-95 ${
                           esAgotado
                             ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'

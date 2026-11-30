@@ -29,6 +29,9 @@ export interface PedidoGuardado {
   referencia: string
   estadoPago?: EstadoPago
   fechaPago?: string
+  /** Campos del servidor: lo ya pagado y lo que toca cobrar ahora. */
+  montoPagado?: number
+  montoPorPagar?: number
   reciboEnviadoWhatsApp?: string
   reciboEnviadoCorreo?: string
   // Nuevos campos para taller y vendedor
@@ -167,18 +170,16 @@ export function generarTextoTicket(pedido: PedidoGuardado): string {
 ━━━━━━━━━━━━━━━━━━━━━━━━━
 📄 *Folio de Pedido:* ${pedido.folio}
 📅 *Fecha:* ${pedido.fecha}
-👤 *Cliente:* ${pedido.clienteNombre}
-📱 *Teléfono:* +${pedido.clienteTelefono}
-${pedido.clienteCorreo ? `✉️ *Correo:* ${pedido.clienteCorreo}\n` : ''}
+${pedido.clienteNombre ? `👤 *Cliente:* ${pedido.clienteNombre}\n` : ''}${pedido.clienteTelefono ? `📱 *Teléfono:* +${pedido.clienteTelefono}\n` : ''}${pedido.clienteCorreo ? `✉️ *Correo:* ${pedido.clienteCorreo}\n` : ''}
 📍 *Modalidad de Entrega:*
 ${entregaTexto}
 
 💐 *Detalle del Ramo:*
-• ${pedido.productoNombre} (${pedido.productoPiezas} Rosas)
+• ${pedido.productoNombre}${pedido.productoPiezas > 0 ? ` (${pedido.productoPiezas} Rosas)` : ''}
 ${pedido.colorRosas ? `• Tono Rosas: ${pedido.colorRosas}\n` : ''}${pedido.colorPapel ? `• Papel: ${pedido.colorPapel}\n` : ''}${pedido.dedicatoriaMensaje ? `💌 *Dedicatoria:* "${pedido.dedicatoriaMensaje}"\n` : ''}
 💰 *Desglose de Pago:*
 • Total: ${formatMxn(pedido.total)} MXN
-• Abonado: ${formatMxnExact(pedido.pagadoHoy)} MXN
+• Abonado: ${formatMxnExact(pedido.pagadoHoy)}
 ${pedido.saldoRestante > 0 ? `• Saldo Pendiente: ${formatMxn(pedido.saldoRestante)} MXN` : '• Saldo Pendiente: $0.00 MXN (100% Liquidado)'}
 • Estatus: ${estadoPagoTexto}
 ━━━━━━━━━━━━━━━━━━━━━━━━━`

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { formatMxn } from '../../lib/format'
 import { fetchPedidos } from '../../api/orders'
+import { resumenPanel, type ResumenPanel } from '../../api/sales'
+import { mensajeError } from '../../api/client'
 import type { PedidoGuardado } from '../../lib/ordersStorage'
 
 type AdminDashboardProps = {
@@ -10,24 +12,43 @@ type AdminDashboardProps = {
 }
 
 export function AdminDashboard({ onVerPedidos, onAgregarRamo }: AdminDashboardProps) {
-  const [pedidos, setPedidos] = useState<PedidoGuardado[]>([])
+  const [datos, setDatos] = useState<{ pedidos: PedidoGuardado[]; resumen: ResumenPanel } | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchPedidos().then(setPedidos)
-    const handleUpdate = () => fetchPedidos().then(setPedidos)
-    window.addEventListener('pedidos-updated', handleUpdate)
-    return () => window.removeEventListener('pedidos-updated', handleUpdate)
+  const cargar = useCallback(() => {
+    Promise.all([fetchPedidos(), resumenPanel()]).then(
+      ([pedidos, resumen]) => {
+        setDatos({ pedidos: pedidos.filter((p) => p.activo !== false), resumen })
+        setError(null)
+      },
+      (err: unknown) => setError(mensajeError(err, 'No se pudieron cargar las métricas.')),
+    )
   }, [])
 
-  // Métricas reales calculadas desde la base de datos
-  const totalVentas = pedidos.reduce((acc, p) => acc + (p.pagadoHoy || 0), 0)
+  useEffect(() => {
+    cargar()
+    window.addEventListener('pedidos-updated', cargar)
+    return () => window.removeEventListener('pedidos-updated', cargar)
+  }, [cargar])
+
+  // El dinero lo suma el servidor; aquí solo se cuentan pedidos por estado.
+  const pedidos = datos?.pedidos ?? []
   const ramosTaller = pedidos.filter((p) => p.estado === 'taller').length
-  const porCobrar = pedidos.reduce((acc, p) => acc + (p.saldoRestante || 0), 0)
-  const anticiposAbiertos = pedidos.filter((p) => (p.saldoRestante || 0) > 0).length
-  const enviosHoy = pedidos.filter((p) => p.estado === 'envio').length
+  const enviosEnRuta = pedidos.filter((p) => p.estado === 'envio').length
+  const dinero = (valor: string | undefined) => (valor === undefined ? '—' : formatMxn(valor))
+  const conteo = (valor: number) => (datos ? valor : '—')
 
   return (
     <div className="flex flex-col gap-6 pb-8">
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-error-container p-4 text-[12px] font-semibold text-on-error-container">
+          <span>{error}</span>
+          <button type="button" onClick={cargar} className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-on-primary">
+            Reintentar
+          </button>
+        </div>
+      )}
+
       {/* 4 Tarjetas de Métricas KPI: 2 en móvil, 4 en lg: */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {/* Ventas Mes */}
@@ -42,10 +63,10 @@ export function AdminDashboard({ onVerPedidos, onAgregarRamo }: AdminDashboardPr
           </div>
           <div className="mt-3">
             <span className="font-headline text-xl md:text-2xl font-bold text-primary">
-              {formatMxn(totalVentas)}
+              {dinero(datos?.resumen.ventas.amount_paid)}
             </span>
             <span className="block text-[11px] text-tertiary font-bold mt-0.5">
-              {pedidos.length} pedidos registrados
+              {datos?.resumen.ventas.count ?? '—'} ventas registradas
             </span>
           </div>
         </div>
@@ -65,7 +86,7 @@ export function AdminDashboard({ onVerPedidos, onAgregarRamo }: AdminDashboardPr
           </div>
           <div className="mt-3">
             <span className="font-headline text-xl md:text-2xl font-bold text-on-surface">
-              {ramosTaller} Ramos
+              {conteo(ramosTaller)} Ramos
             </span>
             <span className="block text-[11px] text-on-surface-variant mt-0.5">
               En confección activa
@@ -88,10 +109,10 @@ export function AdminDashboard({ onVerPedidos, onAgregarRamo }: AdminDashboardPr
           </div>
           <div className="mt-3">
             <span className="font-headline text-xl md:text-2xl font-bold text-primary">
-              {formatMxn(porCobrar)}
+              {dinero(datos?.resumen.porCobrar.balance)}
             </span>
             <span className="block text-[11px] text-on-surface-variant mt-0.5">
-              en {anticiposAbiertos} saldos pendientes
+              de {datos?.resumen.porCobrar.customers ?? '—'} clientes con saldo
             </span>
           </div>
         </div>
@@ -111,7 +132,7 @@ export function AdminDashboard({ onVerPedidos, onAgregarRamo }: AdminDashboardPr
           </div>
           <div className="mt-3">
             <span className="font-headline text-xl md:text-2xl font-bold text-tertiary">
-              {enviosHoy} Envíos
+              {conteo(enviosEnRuta)} Envíos
             </span>
             <span className="block text-[11px] text-on-surface-variant mt-0.5">
               En reparto en ruta
@@ -158,7 +179,7 @@ export function AdminDashboard({ onVerPedidos, onAgregarRamo }: AdminDashboardPr
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-surface-container-lowest px-4 py-2.5 text-[12px] font-bold text-on-surface ring-1 ring-surface-variant active:scale-95 transition-all"
           >
             <Icon name="menu_book" className="text-[17px]" />
-            Libro de Pedidos ({pedidos.length})
+            Libro de Pedidos ({conteo(pedidos.length)})
           </button>
         </div>
       </section>

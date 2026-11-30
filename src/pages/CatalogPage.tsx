@@ -7,7 +7,8 @@ import { AppShell } from '../components/layout/AppShell'
 import { Icon } from '../components/ui/Icon'
 import { useCheckout } from '../context/CheckoutContext'
 import { useCatalog } from '../hooks/useCatalog'
-import { COLECCIONES, OCASIONES } from '../lib/atelier'
+import { opcionesActivas } from '../api/catalogos'
+import { useCatalogos } from '../hooks/useCatalogos'
 import type { MetodoEntrega, Producto } from '../types/models'
 
 export function CatalogPage() {
@@ -24,6 +25,18 @@ export function CatalogPage() {
     limpiarFiltros,
     recargar,
   } = useCatalog()
+
+  // Filtros con las opciones activas del servidor.
+  const { catalogos } = useCatalogos()
+  const ocasiones = opcionesActivas(catalogos?.Ocasiones).map((o) => ({
+    id: o.clave,
+    label: o.nombre,
+    icon: o.icono || 'local_florist',
+  }))
+  const colecciones = opcionesActivas(catalogos?.Colecciones).map((c) => ({
+    id: c.clave,
+    label: c.nombre,
+  }))
 
   const [deliveryById, setDeliveryById] = useState<Record<string, MetodoEntrega | null>>({})
   const [modalProduct, setModalProduct] = useState<Producto | null>(null)
@@ -101,7 +114,7 @@ export function CatalogPage() {
 
           {/* Ocasiones: Píldoras con Icono */}
           <div className="no-scrollbar -mx-4 md:mx-0 flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap px-4 md:px-0 pb-1">
-            {OCASIONES.map((item) => {
+            {ocasiones.map((item) => {
               const active = ocasion === item.id
               return (
                 <button
@@ -136,7 +149,7 @@ export function CatalogPage() {
               Todas las ediciones
             </button>
 
-            {COLECCIONES.map((item) => {
+            {colecciones.map((item) => {
               const active = coleccion === item.id
               return (
                 <button

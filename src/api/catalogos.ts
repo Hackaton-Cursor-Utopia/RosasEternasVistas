@@ -13,6 +13,7 @@ export interface ItemCatalogo {
   precioextra: number
   orden: number
   activo: boolean
+  image_url?: string | null
 }
 
 export type CatalogosAgrupados = {
@@ -22,10 +23,11 @@ export type CatalogosAgrupados = {
   Extras?: ItemCatalogo[]
   Ocasiones?: ItemCatalogo[]
   Colecciones?: ItemCatalogo[]
+  CapasRamo?: ItemCatalogo[]
   [key: string]: ItemCatalogo[] | undefined
 }
 
-// Fallback elegante en caso de modo offline
+// Datos de prueba: solo con VITE_USE_MOCKS=true
 function getMockCatalogos(): CatalogosAgrupados {
   return {
     ColoresRosas: COLORES_MONO.map((c, i) => ({
@@ -94,21 +96,16 @@ export async function fetchCatalogos(): Promise<CatalogosAgrupados> {
   if (USE_MOCKS) {
     return getMockCatalogos()
   }
-
-  try {
-    const res = await api.get<CatalogosAgrupados>('/catalogos')
-    if (res && typeof res === 'object' && Object.keys(res).length > 0) {
-      return res
-    }
-  } catch (err) {
-    console.warn('No se pudo conectar a /api/catalogos, usando catálogo local:', err)
-  }
-  return getMockCatalogos()
+  return api.get<CatalogosAgrupados>('/catalogos')
 }
 
-export async function fetchCatalogoPorCategoria(categoria: string): Promise<ItemCatalogo[]> {
-  const todos = await fetchCatalogos()
-  return todos[categoria] ?? []
+/** Con sesión el servidor también manda las opciones pausadas: no se ofrecen. */
+export function opcionesActivas(lista: ItemCatalogo[] | undefined): ItemCatalogo[] {
+  return (lista ?? []).filter((item) => item.activo !== false)
+}
+
+function exigirServidor(): void {
+  if (USE_MOCKS) throw new Error('La edición de catálogos no está disponible con datos de prueba.')
 }
 
 export async function crearItemCatalogo(
@@ -120,39 +117,20 @@ export async function crearItemCatalogo(
     icono?: string
     precioextra?: number
     orden?: number
-  }
-): Promise<ItemCatalogo | null> {
-  try {
-    const res = await api.post<ItemCatalogo>(`/catalogos/${categoria}`, data)
-    window.dispatchEvent(new Event('catalogos-updated'))
-    return res
-  } catch (err) {
-    console.error('Error al crear item en catálogo:', err)
-    return null
-  }
+  },
+): Promise<ItemCatalogo> {
+  exigirServidor()
+  const res = await api.post<ItemCatalogo>(`/catalogos/${categoria}`, data)
+  window.dispatchEvent(new Event('catalogos-updated'))
+  return res
 }
 
 export async function actualizarItemCatalogo(
   itemId: number,
-  data: Partial<ItemCatalogo>
-): Promise<ItemCatalogo | null> {
-  try {
-    const res = await api.put<ItemCatalogo>(`/catalogos/items/${itemId}`, data)
-    window.dispatchEvent(new Event('catalogos-updated'))
-    return res
-  } catch (err) {
-    console.error('Error al actualizar item del catálogo:', err)
-    return null
-  }
-}
-
-export async function desactivarItemCatalogo(itemId: number): Promise<boolean> {
-  try {
-    await api.delete(`/catalogos/items/${itemId}`)
-    window.dispatchEvent(new Event('catalogos-updated'))
-    return true
-  } catch (err) {
-    console.error('Error al desactivar item del catálogo:', err)
-    return false
-  }
+  data: Partial<ItemCatalogo>,
+): Promise<ItemCatalogo> {
+  exigirServidor()
+  const res = await api.put<ItemCatalogo>(`/catalogos/items/${itemId}`, data)
+  window.dispatchEvent(new Event('catalogos-updated'))
+  return res
 }

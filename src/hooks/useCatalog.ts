@@ -53,7 +53,8 @@ export function useCatalog() {
     setError(null)
     try {
       const datos = await fetchProductos()
-      setProductos(datos)
+      // Con sesión del equipo el servidor incluye los inactivos: la tienda no los muestra.
+      setProductos(datos.filter((p) => p.estado !== 'inactivo'))
     } catch (err) {
       if (isNetworkError(err) || isApiError(err)) {
         setError(err.message)

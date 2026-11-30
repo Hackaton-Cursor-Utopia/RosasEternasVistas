@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../ui/Icon'
+import { listarAlertas, reconocerAlertas, type Alerta } from '../../api/alerts'
+import { mensajeError } from '../../api/client'
+import { alCambiarCobros, hayCobroAbierto } from '../../lib/cobroActivo'
+import { activarSonido, sonarAlerta, sonidoListo, vibrar } from '../../lib/sonido'
+import { useConsulta } from '../../hooks/useConsulta'
+
+const CLAVE_SONADAS = 'de-alertas-sonadas'
+
+function sonadas(): Set<number> {
+  try {
+    return new Set(JSON.parse(sessionStorage.getItem(CLAVE_SONADAS) ?? '[]') as number[])
+  } catch {
+    return new Set()
+  }
+}
+
+/**
+ * Aviso global "Recibiste $X". Consulta `/api/alerts` cada 3 s con una pantalla
+ * de cobro abierta y cada 15 s en el resto; suena una vez por alerta y la
+ * reconoce al cerrarla.
+ */
+export function PaymentAlerts() {
+  const [sonido, setSonido] = useState(sonidoListo)
+  const [cerradas, setCerradas] = useState<number[]>([])
+  const [errorAck, setErrorAck] = useState<string | null>(null)
+  const yaSonadas = useRef<Set<number>>(sonadas())
+  const yaAvisadas = useRef<Set<number>>(new Set())
+
+  const { dato, refrescar } = useConsulta('alertas', listarAlertas, () =>
+    hayCobroAbierto() ? 3000 : 15000,
+  )
+
+  // Al abrir o cerrar un cobro se consulta de inmediato con el nuevo ritmo.
+  useEffect(() => alCambiarCobros(refrescar), [refrescar])
+
+  const pendientes = (dato ?? []).filter((a) => !cerradas.includes(a.id))
+
+  // Aviso visual y vibración al llegar; refresca las listas del panel.
+  useEffect(() => {
+    const nuevas = (dato ?? []).filter((a) => !yaAvisadas.current.has(a.id))
+    if (nuevas.length === 0) return
+    nuevas.forEach((a) => yaAvisadas.current.add(a.id))
+    if (nuevas.some((a) => !yaSonadas.current.has(a.id))) vibrar()
+    window.dispatchEvent(new Event('pedidos-updated'))
+  }, [dato])
+
+  // Sin sonido activado la alerta queda pendiente de sonar hasta que se active.
+  useEffect(() => {
+    if (!sonido || !sonidoListo()) return
+    const porSonar = (dato ?? []).filter((a) => !yaSonadas.current.has(a.id))
+    if (porSonar.length === 0) return
+    porSonar.forEach((a) => yaSonadas.current.add(a.id))
+    try {
+      sessionStorage.setItem(CLAVE_SONADAS, JSON.stringify([...yaSonadas.current]))
+    } catch {
+      // Sin almacenamiento solo podría repetirse el sonido al recargar.
+    }
+    sonarAlerta()
+  }, [dato, sonido])
+
+  const cerrar = async (alertas: Alerta[]) => {
+    const ids = alertas.map((a) => a.id)
+    setCerradas((previas) => [...previas, ...ids])
+    setErrorAck(null)
+    try {
+      await reconocerAlertas(ids)
+    } catch (err) {
+      setCerradas((previas) => previas.filter((id) => !ids.includes(id)))
+      setErrorAck(mensajeError(err, 'No se pudo cerrar el aviso.'))
+    }
+  }
+
+  return (
+    <>
+      {!sonido && (
+        <button
+          type="button"
+          onClick={async () => setSonido(await activarSonido())}
+          className="fixed bottom-24 left-4 z-40 flex items-center gap-1.5 rounded-full bg-inverse-surface px-4 py-2.5 text-[12px] font-bold text-surface shadow-lg active:scale-95 md:bottom-8"
+        >
+          <Icon name="volume_up" className="text-[17px]" />
+          Activar sonido
+        </button>
+      )}
+
+      {pendientes.length > 0 && (
+        <div className="fixed inset-x-3 top-3 z-[90] mx-auto flex max-w-md flex-col gap-2" role="alert">
+          {pendientes.slice(0, 3).map((alerta) => {
+            const recibido = alerta.kind === 'payment_received'
+            return (
+              <div
+                key={alerta.id}
+                className={`flex items-start gap-3 rounded-2xl p-4 shadow-2xl ring-1 animate-fade-in ${
+                  recibido
+                    ? 'bg-emerald-50 text-emerald-950 ring-emerald-500/50'
+                    : 'bg-amber-50 text-amber-950 ring-amber-400/60'
+                }`}
+              >
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${
+                    recibido ? 'bg-emerald-600' : 'bg-amber-600'
+                  }`}
+                >
+                  <Icon name={recibido ? 'payments' : 'manage_search'} className="text-[22px]" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-headline text-base font-bold">{alerta.title}</p>
+                  <p className="text-[12px] leading-snug">{alerta.message}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cerrar([alerta])}
+                  className="shrink-0 rounded-lg bg-white/80 px-3 py-1.5 text-[11px] font-bold shadow-xs active:scale-95"
+                >
+                  Entendido
+                </button>
+              </div>
+            )
+          })}
+          {pendientes.length > 1 && (
+            <button
+              type="button"
+              onClick={() => cerrar(pendientes)}
+              className="self-center rounded-full bg-inverse-surface px-4 py-1.5 text-[11px] font-bold text-surface shadow-lg"
+            >
+              Cerrar los {pendientes.length} avisos
+            </button>
+          )}
+          {errorAck && (
+            <p className="rounded-xl bg-error-container p-2 text-center text-[11px] font-semibold text-on-error-container">
+              {errorAck}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  )
+}

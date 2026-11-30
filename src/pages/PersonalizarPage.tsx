@@ -4,41 +4,51 @@ import { AppShell } from '../components/layout/AppShell'
 import { Icon } from '../components/ui/Icon'
 import { BouquetCanvas } from '../components/canvas/BouquetCanvas'
 import { useCheckout } from '../context/CheckoutContext'
-import {
-  COLORES_MONO,
-  ENVIO_CDMX,
-  EXTRAS_LUJO,
-  LISTONES,
-  PAPELES,
-  PRECIO_PLIEGO_COMBINADO,
-  RAMOS_EXPRESS,
-} from '../lib/atelier'
+import { opcionesActivas, type ItemCatalogo } from '../api/catalogos'
+import { useCatalogos } from '../hooks/useCatalogos'
+import { useCotizacion } from '../hooks/useCotizacion'
+import { capaRamo } from '../lib/imagenes'
 import { formatMxn } from '../lib/format'
 import { waUrl } from '../lib/whatsapp'
-import type { MetodoEntrega, Producto } from '../types/models'
+import type { MetodoEntrega, Producto, RenglonVenta } from '../types/models'
+
+type Cantidad = 6 | 12 | 24 | 50
+const TAMANOS: Cantidad[] = [6, 12, 24, 50]
+const CLAVE_PLIEGO = 'pliego-combinado'
+
+type Opcion = { id: string; nombre: string; hex: string }
+
+function opcionesDeColor(lista: ItemCatalogo[] | undefined): Opcion[] {
+  return opcionesActivas(lista).map((c) => ({
+    id: c.clave,
+    nombre: c.nombre,
+    hex: c.valorhex || '#6b1d2f',
+  }))
+}
 
 export function PersonalizarPage() {
   const navigate = useNavigate()
   const { startCheckout } = useCheckout()
+  const { catalogos, error: errorCatalogos, recargar } = useCatalogos()
 
   // 1. Cantidad de rosas
-  const [rosas, setRosas] = useState<6 | 12 | 24 | 50>(12)
+  const [rosas, setRosas] = useState<Cantidad>(12)
 
-  // 2. Color de rosas (máximo 2 colores combinados)
-  const [rosaColor1Id, setRosaColor1Id] = useState<string>('Vino Tinto Real')
+  // 2. Color de rosas (máximo 2 colores combinados). Se guardan claves del catálogo.
+  const [rosaElegida1, setRosaColor1Id] = useState('')
   const [combinarRosas, setCombinarRosas] = useState<boolean>(false)
-  const [rosaColor2Id, setRosaColor2Id] = useState<string>('Rosa Pastel')
+  const [rosaElegida2, setRosaColor2Id] = useState('')
 
   // 3. Envoltura de papel coreano (máximo 2 colores combinados)
-  const [papelColor1Id, setPapelColor1Id] = useState<string>('marfil')
+  const [papelElegido1, setPapelColor1Id] = useState('')
   const [esPliegoCombinado, setEsPliegoCombinado] = useState<boolean>(false)
-  const [papelColor2Id, setPapelColor2Id] = useState<string>('dorado')
+  const [papelElegido2, setPapelColor2Id] = useState('')
 
   // 4. Color del moño / listón (independiente)
-  const [monoColorId, setMonoColorId] = useState<string>('Vino Tinto Real')
+  const [monoElegido, setMonoColorId] = useState('')
 
   // 5. Extras de lujo
-  const [extrasSeleccionados, setExtrasSeleccionados] = useState<string[]>([])
+  const [extrasElegidos, setExtrasSeleccionados] = useState<string[]>([])
 
   // 6. Dedicatoria
   const [para, setPara] = useState('')
@@ -48,12 +58,30 @@ export function PersonalizarPage() {
   // 7. Entrega
   const [entrega, setEntrega] = useState<MetodoEntrega>('envio')
 
-  // Búsqueda de objetos seleccionados
-  const colorRosa1 = LISTONES.find((l) => l.id === rosaColor1Id) ?? LISTONES[0]
-  const colorRosa2 = LISTONES.find((l) => l.id === rosaColor2Id) ?? LISTONES[3]
-  const papel1 = PAPELES.find((p) => p.id === papelColor1Id) ?? PAPELES[0]
-  const papel2 = PAPELES.find((p) => p.id === papelColor2Id) ?? PAPELES[4]
-  const colorMono = COLORES_MONO.find((m) => m.id === monoColorId) ?? COLORES_MONO[0]
+  // Opciones activas del servidor
+  const coloresRosas = opcionesDeColor(catalogos?.ColoresRosas)
+  const papeles = opcionesDeColor(catalogos?.Papeles)
+  const monos = opcionesDeColor(catalogos?.Listones)
+  const extrasActivos = opcionesActivas(catalogos?.Extras)
+  const extraPliego = extrasActivos.find((e) => e.clave === CLAVE_PLIEGO)
+  const extrasDisponibles = extrasActivos.filter((e) => e.clave !== CLAVE_PLIEGO)
+
+  // Búsqueda de objetos seleccionados (la primera opción activa por omisión)
+  const sinOpcion: Opcion = { id: '', nombre: '', hex: '#6b1d2f' }
+  const colorRosa1 = coloresRosas.find((l) => l.id === rosaElegida1) ?? coloresRosas[0] ?? sinOpcion
+  const colorRosa2 = coloresRosas.find((l) => l.id === rosaElegida2) ?? coloresRosas[1] ?? colorRosa1
+  const papel1 = papeles.find((p) => p.id === papelElegido1) ?? papeles[0] ?? sinOpcion
+  const papel2 = papeles.find((p) => p.id === papelElegido2) ?? papeles[1] ?? papel1
+  const colorMono = monos.find((m) => m.id === monoElegido) ?? monos[0] ?? sinOpcion
+  const rosaColor1Id = colorRosa1.id
+  const rosaColor2Id = colorRosa2.id
+  const papelColor1Id = papel1.id
+  const papelColor2Id = papel2.id
+  const monoColorId = colorMono.id
+  const extrasSeleccionados = extrasElegidos.filter((id) =>
+    extrasDisponibles.some((e) => e.clave === id),
+  )
+  const nombreExtra = (id: string) => extrasDisponibles.find((e) => e.clave === id)?.nombre ?? id
 
   // Formateo de descripciones de color
   const textoColorRosas =
@@ -61,21 +89,44 @@ export function PersonalizarPage() {
       ? `${colorRosa1.nombre} + ${colorRosa2.nombre} (Bicolor)`
       : colorRosa1.nombre
 
-  const textoColorPapel =
-    esPliegoCombinado && papelColor1Id !== papelColor2Id
-      ? `${papel1.nombre} + ${papel2.nombre} (Bicolor)`
-      : papel1.nombre
+  const bicolorPapel = esPliegoCombinado && papelColor1Id !== papelColor2Id
+  const textoColorPapel = bicolorPapel ? `${papel1.nombre} + ${papel2.nombre} (Bicolor)` : papel1.nombre
 
-  // Cálculos de costos
-  const ramoBase = RAMOS_EXPRESS.find((r) => r.rosas === rosas) ?? RAMOS_EXPRESS[1]
-  const costoRamo = ramoBase.precioUnitario
-  const costoPliegoCombinado = esPliegoCombinado ? PRECIO_PLIEGO_COMBINADO : 0
-  const costoExtras = extrasSeleccionados.reduce((acc, id) => {
-    const extra = EXTRAS_LUJO.find((e) => e.id === id)
-    return acc + (extra ? extra.precio : 0)
-  }, 0)
-  const costoEnvio = entrega === 'envio' ? ENVIO_CDMX.precio : 0
-  const total = costoRamo + costoPliegoCombinado + costoExtras + costoEnvio
+  // Precios: siempre los que responde el servidor (tarifa por rosa, extras, IVA y envío).
+  const extrasDePrueba = extrasActivos.slice(0, 10).map((e) => ({ key: e.clave }))
+  const { cotizacion: precios } = useCotizacion(
+    catalogos
+      ? TAMANOS.map((roses, indice) => ({
+          custom: { roses },
+          qty: 1,
+          extras: indice === 0 ? extrasDePrueba : undefined,
+        }))
+      : null,
+    'pickup',
+    true,
+  )
+  const precioExtra = (clave: string) => {
+    const extra = precios?.items[0]?.extras.find((e) => e.key === clave)
+    return extra ? formatMxn(extra.line_total) : '—'
+  }
+
+  const clavesExtras = [
+    ...extrasSeleccionados,
+    ...(bicolorPapel && extraPliego ? [CLAVE_PLIEGO] : []),
+  ]
+  const renglon: RenglonVenta | null = catalogos
+    ? {
+        custom: { roses: rosas, rose_color: rosaColor1Id, paper: papelColor1Id, ribbon: monoColorId },
+        qty: 1,
+        extras: clavesExtras.map((key) => ({ key })),
+      }
+    : null
+  const {
+    cotizacion,
+    error: errorCotizacion,
+    recargar: recotizar,
+  } = useCotizacion(renglon ? [renglon] : null, entrega === 'envio' ? 'delivery' : 'pickup', true)
+  const textoTotal = cotizacion ? formatMxn(cotizacion.total) : '—'
 
   const toggleExtra = (id: string) => {
     setExtrasSeleccionados((prev) =>
@@ -85,13 +136,12 @@ export function PersonalizarPage() {
 
   // Generar producto virtual personalizado para el Checkout
   const handleContinuarCheckout = () => {
+    if (!cotizacion) return
     const extrasTexto =
       extrasSeleccionados.length > 0
-        ? extrasSeleccionados
-            .map((id) => EXTRAS_LUJO.find((e) => e.id === id)?.label)
-            .filter(Boolean)
-            .join(', ')
+        ? extrasSeleccionados.map(nombreExtra).join(', ')
         : 'Sin extras'
+    const precio = Number(cotizacion.items[0]?.unit_price ?? 0)
 
     const productoPersonalizado: Producto = {
       id: `custom-${Date.now()}`,
@@ -104,17 +154,34 @@ export function PersonalizarPage() {
       coleccion: 'coreanos',
       color: textoColorRosas,
       piezas: rosas,
-      stock: 10,
+      stock: 1,
       badge: 'Diseño Taller 3D',
-      image_url:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuBVYbOe-FfiYcIag0TEkc_uNkqoR7X8jqt0HeNNa_ss-7J2n0UksQnJd0TFKkokJgFpY66Fkafbf3AxikOhKbViA_7_lMEfPL4gRre6_AALy1UfQnutbzDUW3B0XZfWHZVoYAdQeCVGkHyZkw7J8Iqjj6RZanCKbOE1M3yinnp_hoEA3ZzNNGBHT0trWnFNWgxZaVukDX11C0vaGZkKvUCwvb7vip3Ilw-vWu8tjyU',
+      image_url: capaRamo(rosas, 'rosas', catalogos?.CapasRamo),
       estado: 'activo',
-      precioUnitario: costoRamo + costoPliegoCombinado + costoExtras,
-      montoAnticipo: Math.round((costoRamo + costoPliegoCombinado + costoExtras) / 2),
+      precioUnitario: precio,
+      montoAnticipo: precio,
       tasaIva: 0.16,
       ivaIncluido: true,
       creadoEn: new Date().toISOString(),
       actualizadoEn: new Date().toISOString(),
+      personalizacion: {
+        rosas,
+        colorRosas: rosaColor1Id,
+        papel: papelColor1Id,
+        liston: monoColorId,
+        extras: clavesExtras,
+        dedicatoria:
+          para.trim() || de.trim() || mensajeCaligrafia.trim()
+            ? {
+                to: para.trim() || undefined,
+                from: de.trim() || undefined,
+                message: mensajeCaligrafia.trim() || undefined,
+              }
+            : undefined,
+        textoRosas: textoColorRosas,
+        textoPapel: textoColorPapel,
+        textoMono: colorMono.nombre,
+      },
     }
 
     startCheckout(productoPersonalizado, entrega)
@@ -128,18 +195,30 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
 • *Color de papel:* ${textoColorPapel}
 • *Color del moño:* ${colorMono.nombre}
 • *Extras de lujo:* ${
-    extrasSeleccionados.length > 0
-      ? extrasSeleccionados
-          .map((id) => EXTRAS_LUJO.find((e) => e.id === id)?.label)
-          .join(', ')
-      : 'Ninguno'
+    extrasSeleccionados.length > 0 ? extrasSeleccionados.map(nombreExtra).join(', ') : 'Ninguno'
   }
 • *Entrega:* ${entrega === 'envio' ? 'Envío a domicilio CDMX' : 'Recoger en taller'}
 • *Para:* ${para || 'N/A'} (De: ${de || 'N/A'})
 • *Dedicatoria manuscrita:* "${mensajeCaligrafia || 'Sin dedicatoria'}"
-• *Total estimado:* ${formatMxn(total)} MXN
-
+${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
 ¿Podrían confirmarme si pueden confeccionarlo? ✨`
+
+  if (!catalogos) {
+    return (
+      <AppShell kicker="Taller 3D" showFab={false}>
+        <div className="rounded-3xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
+          <p className="text-[13px] text-on-surface-variant">
+            {errorCatalogos ?? 'Cargando las opciones del taller...'}
+          </p>
+          {errorCatalogos && (
+            <button type="button" onClick={recargar} className="mt-4 min-h-11 rounded-xl bg-primary px-6 text-[13px] font-bold text-on-primary">
+              Reintentar
+            </button>
+          )}
+        </div>
+      </AppShell>
+    )
+  }
 
   return (
     <AppShell kicker="Taller 3D" showFab={false}>
@@ -176,6 +255,7 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                 papelColor2={papel2.hex}
                 papelColor2Nombre={papel2.nombre}
                 extras={extrasSeleccionados}
+                capas={catalogos.CapasRamo}
               />
 
               {/* Badges Flotantes Informativos con Especificaciones Claras */}
@@ -195,13 +275,12 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
               {extrasSeleccionados.length > 0 && (
                 <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5 pointer-events-none z-50">
                   {extrasSeleccionados.map((id) => {
-                    const extra = EXTRAS_LUJO.find((e) => e.id === id)
                     return (
                       <span
                         key={id}
                         className="rounded-full bg-surface-container-lowest/95 px-2.5 py-0.5 text-[9px] font-bold text-tertiary shadow-sm backdrop-blur-md"
                       >
-                        ✓ {extra?.label}
+                        ✓ {nombreExtra(id)}
                       </span>
                     )
                   })}
@@ -240,23 +319,23 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                 1. ¿Cuántas rosas deseas en tu ramo?
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {RAMOS_EXPRESS.map((item) => {
-                  const selected = rosas === item.rosas
+                {TAMANOS.map((cantidad, indice) => {
+                  const selected = rosas === cantidad
                   return (
                     <button
-                      key={item.rosas}
+                      key={cantidad}
                       type="button"
-                      onClick={() => setRosas(item.rosas)}
+                      onClick={() => setRosas(cantidad)}
                       className={`flex flex-col items-center justify-center rounded-2xl py-3 px-2 transition-all ${
                         selected
                           ? 'bg-secondary-container/30 text-primary ring-2 ring-primary shadow-sm'
                           : 'bg-surface-container-low text-on-surface ring-1 ring-surface-variant/60 hover:bg-surface-container'
                       }`}
                     >
-                      <span className="text-[18px] font-headline font-bold">{item.rosas}</span>
+                      <span className="text-[18px] font-headline font-bold">{cantidad}</span>
                       <span className="text-[10px] text-on-surface-variant font-bold">Rosas</span>
                       <span className="mt-1 text-[11px] font-bold text-primary">
-                        {formatMxn(item.precioUnitario)}
+                        {precios ? formatMxn(precios.items[indice].unit_price) : '—'}
                       </span>
                     </button>
                   )
@@ -295,7 +374,7 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                   Tono Principal de Rosas:
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {LISTONES.map((item) => {
+                  {coloresRosas.map((item) => {
                     const selected = rosaColor1Id === item.id
                     return (
                       <button
@@ -326,7 +405,7 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                     Segundo Color Combinado de Rosas (Máx. 2 colores):
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {LISTONES.map((item) => {
+                    {coloresRosas.map((item) => {
                       const selected = rosaColor2Id === item.id
                       return (
                         <button
@@ -373,7 +452,10 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                   }`}
                 >
                   <Icon name={esPliegoCombinado ? 'check_circle' : 'add_circle'} className="text-[14px]" />
-                  <span>{esPliegoCombinado ? 'Papel Bicolor (+ $35)' : 'Combinar 2 papeles'}</span>
+                  <span>
+                    {esPliegoCombinado ? 'Papel Bicolor' : 'Combinar 2 papeles'}
+                    {esPliegoCombinado && extraPliego ? ` (+ ${precioExtra(CLAVE_PLIEGO)})` : ''}
+                  </span>
                 </button>
               </div>
 
@@ -383,7 +465,7 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                   Pliego Principal de Papel:
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {PAPELES.map((item) => {
+                  {papeles.map((item) => {
                     const selected = papelColor1Id === item.id
                     return (
                       <button
@@ -417,12 +499,14 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                     <span className="text-[11px] font-bold text-primary uppercase tracking-wider">
                       Pliego Secundario / Interior (Máx. 2 colores):
                     </span>
-                    <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                      + {formatMxn(PRECIO_PLIEGO_COMBINADO)} MXN
-                    </span>
+                    {extraPliego && (
+                      <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                        + {precioExtra(CLAVE_PLIEGO)} MXN
+                      </span>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {PAPELES.map((item) => {
+                    {papeles.map((item) => {
                       const selected = papelColor2Id === item.id
                       return (
                         <button
@@ -462,7 +546,7 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {COLORES_MONO.map((item) => {
+                {monos.map((item) => {
                   const selected = monoColorId === item.id
                   return (
                     <button
@@ -492,13 +576,13 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                 5. Toques de Lujo Artesanales (Opcional)
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {EXTRAS_LUJO.map((extra) => {
-                  const active = extrasSeleccionados.includes(extra.id)
+                {extrasDisponibles.map((extra) => {
+                  const active = extrasSeleccionados.includes(extra.clave)
                   return (
                     <button
-                      key={extra.id}
+                      key={extra.clave}
                       type="button"
-                      onClick={() => toggleExtra(extra.id)}
+                      onClick={() => toggleExtra(extra.clave)}
                       className={`flex flex-col items-start rounded-xl p-3 text-left transition-all ${
                         active
                           ? 'bg-tertiary-fixed/30 text-tertiary ring-2 ring-tertiary shadow-xs'
@@ -506,11 +590,11 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
-                        <Icon name={extra.icon} className="text-[16px]" />
-                        <span className="text-[11px] font-bold leading-tight">{extra.label}</span>
+                        <Icon name={extra.icono || 'auto_awesome'} className="text-[16px]" />
+                        <span className="text-[11px] font-bold leading-tight">{extra.nombre}</span>
                       </div>
                       <span className="mt-2 text-[10px] font-bold text-primary">
-                        + {formatMxn(extra.precio)} MXN
+                        + {precioExtra(extra.clave)} MXN
                       </span>
                     </button>
                   )
@@ -577,7 +661,9 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                 >
                   <span className="text-[12px] font-bold">🛵 Envío a Domicilio</span>
                   <span className={`text-[10px] mt-0.5 ${entrega === 'envio' ? 'text-on-primary/80' : 'text-on-surface-variant'}`}>
-                    + ${ENVIO_CDMX.precio} MXN (CDMX)
+                    {entrega === 'envio' && cotizacion
+                      ? `+ ${formatMxn(cotizacion.shipping_cost)} MXN (CDMX)`
+                      : 'Con costo de envío (CDMX)'}
                   </span>
                 </button>
 
@@ -606,24 +692,44 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
                     Cotización Total del Ramo
                   </span>
                   <p className="font-headline text-2xl font-bold text-primary">
-                    {formatMxn(total)} <span className="text-[12px] font-normal text-on-surface-variant">MXN</span>
+                    {textoTotal} <span className="text-[12px] font-normal text-on-surface-variant">MXN</span>
                   </p>
+                  {cotizacion && (
+                    <p className="text-[10px] text-on-surface-variant">
+                      IVA incluido {formatMxn(cotizacion.tax_total)}
+                      {Number(cotizacion.shipping_cost) > 0
+                        ? ` • envío ${formatMxn(cotizacion.shipping_cost)}`
+                        : ''}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-col sm:items-end">
-                  <span className="rounded-full bg-tertiary-fixed/40 px-3 py-1 text-[11px] font-bold text-tertiary">
-                    Anticipo sugerido (50%): {formatMxn(Math.round(total / 2))} MXN
-                  </span>
+                  {cotizacion?.deposit_allowed && cotizacion.deposit_amount && (
+                    <span className="rounded-full bg-tertiary-fixed/40 px-3 py-1 text-[11px] font-bold text-tertiary">
+                      Anticipo ({cotizacion.deposit_percent}%): {formatMxn(cotizacion.deposit_amount)} MXN
+                    </span>
+                  )}
                   <span className="text-[10px] text-on-surface-variant mt-1">
-                    {rosas} Rosas ({textoColorRosas}) • {esPliegoCombinado ? 'Papel Bicolor (+ $35)' : 'Papel único'}
+                    {rosas} Rosas ({textoColorRosas}) • {esPliegoCombinado ? 'Papel Bicolor' : 'Papel único'}
                   </span>
                 </div>
               </div>
+
+              {errorCotizacion && (
+                <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                  {errorCotizacion}{' '}
+                  <button type="button" onClick={recotizar} className="underline">
+                    Volver a calcular
+                  </button>
+                </div>
+              )}
 
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-surface-variant/40">
                 <button
                   type="button"
                   onClick={handleContinuarCheckout}
-                  className="flex-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] transition-all"
+                  disabled={!cotizacion}
+                  className="flex-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-all"
                 >
                   <Icon name="arrow_forward" className="text-[18px]" />
                   Continuar al Checkout

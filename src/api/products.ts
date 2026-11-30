@@ -11,14 +11,14 @@ export function obtenerProductosMemoria(): Producto[] {
     const raw = localStorage.getItem(STORAGE_KEY_PRODUCTOS)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      // Una lista vacía también es válida: reescribirla dispararía recargas sin fin.
+      if (Array.isArray(parsed)) {
         return parsed
       }
     }
   } catch (e) {
     console.warn('Error al leer productos de localStorage:', e)
   }
-  guardarProductosMemoria([...PRODUCTOS_MOCK])
   return [...PRODUCTOS_MOCK]
 }
 
@@ -47,21 +47,26 @@ export function actualizarProductoCatalogo(id: string, updates: Partial<Producto
   return actualizado
 }
 
-export function toggleAgotadoProducto(id: string): Producto | null {
-  const lista = obtenerProductosMemoria()
-  const prod = lista.find((p) => p.id === id)
-  if (!prod) return null
+export type CambiosProducto = {
+  stock?: number
+  estado?: EstadoCatalogo
+}
 
-  const esAgotado = prod.estado === 'agotado' || prod.stock === 0
-  const nuevoEstado: EstadoCatalogo = esAgotado ? 'activo' : 'agotado'
-  const nuevoStock = esAgotado ? 6 : 0
-  const nuevoBadge = esAgotado ? undefined : 'Agotado'
-
-  return actualizarProductoCatalogo(id, {
-    estado: nuevoEstado,
-    stock: nuevoStock,
-    badge: nuevoBadge,
-  })
+/** PUT parcial. Devuelve el producto tal como quedó en el servidor. */
+export async function actualizarProducto(id: string, cambios: CambiosProducto): Promise<Producto> {
+  if (USE_MOCKS) {
+    const badge = cambios.estado === 'agotado' || cambios.stock === 0 ? 'Agotado' : undefined
+    const local = actualizarProductoCatalogo(id, {
+      ...cambios,
+      ...(cambios.estado === 'agotado' ? { stock: 0 } : {}),
+      badge,
+    })
+    if (!local) throw new Error('Producto no encontrado.')
+    return local
+  }
+  const payload = await api.put<Record<string, unknown>>(`/products/${encodeURIComponent(id)}`, cambios)
+  window.dispatchEvent(new Event('catalogo-updated'))
+  return asProducto(payload)
 }
 
 function asProducto(raw: Record<string, unknown>): Producto {
@@ -74,8 +79,8 @@ function asProducto(raw: Record<string, unknown>): Producto {
     descripcion: String(raw.descripcion ?? ''),
     tipo: raw.tipo === 'producto' ? 'producto' : 'arreglo',
     categoria: String(raw.categoria ?? 'Ramos'),
-    ocasion: String(raw.ocasion ?? 'todas'),
-    coleccion: String(raw.coleccion ?? 'clasicos'),
+    ocasion: String(raw.ocasion || 'todas'),
+    coleccion: String(raw.coleccion || ''),
     color: raw.color ? String(raw.color) : undefined,
     piezas: Number(raw.piezas ?? 12),
     stock: Number(raw.stock ?? 0),
@@ -91,31 +96,25 @@ function asProducto(raw: Record<string, unknown>): Producto {
   }
 }
 
+/** Con sesión el servidor incluye los inactivos: las vistas deben filtrarlos. */
 export async function fetchProductos(): Promise<Producto[]> {
   if (USE_MOCKS) {
     await new Promise((r) => setTimeout(r, 60))
     return obtenerProductosMemoria()
   }
 
-  try {
-    const payload = await api.get<ListaRespuesta<Record<string, unknown>> | Record<string, unknown>[]>(
-      '/products',
-    )
-    const rows = Array.isArray(payload) ? payload : (payload?.datos ?? [])
-    const prods = rows.map(asProducto)
-    guardarProductosMemoria(prods)
-    return prods
-  } catch (err) {
-    console.warn('Error al conectar con /api/products:', err)
-    return obtenerProductosMemoria()
-  }
+  const payload = await api.get<ListaRespuesta<Record<string, unknown>> | Record<string, unknown>[]>(
+    '/products',
+  )
+  const rows = Array.isArray(payload) ? payload : (payload?.datos ?? [])
+  return rows.map(asProducto)
 }
 
 export async function createProducto(body: CrearProductoRequest): Promise<Producto> {
   if (USE_MOCKS) {
     const isAgotado = body.estado === 'agotado' || body.stock === 0
     const nuevo: Producto = {
-      id: crypto.randomUUID(),
+      id: String(Date.now()),
       sku: `DE-${Date.now()}`,
       nombre: body.nombre,
       descripcion: body.descripcion ?? '',
@@ -142,6 +141,7 @@ export async function createProducto(body: CrearProductoRequest): Promise<Produc
   }
 
   const payload = await api.post<Record<string, unknown>>('/products', body)
+  window.dispatchEvent(new Event('catalogo-updated'))
   return asProducto(payload)
 }
 

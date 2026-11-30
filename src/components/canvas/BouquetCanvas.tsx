@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { BouquetSvgFallback, ExtrasOverlaySvg } from './BouquetSvgFallback'
+import { capaLocal, capaRamo } from '../../lib/imagenes'
 
 export interface BouquetCanvasProps {
   cantidad: 6 | 12 | 24 | 50
@@ -14,6 +15,8 @@ export interface BouquetCanvasProps {
   papelColor2Nombre?: string
   extras?: string[]
   className?: string
+  /** Catálogo `CapasRamo` del servidor (URLs de R2). */
+  capas?: Array<{ clave: string; image_url?: string | null }>
 }
 
 // Función auxiliar para detectar blanco o tonos casi blancos
@@ -33,6 +36,8 @@ function esColorOscuro(hex?: string): boolean {
 interface BouquetLayerProps {
   src: string
   fallbackSrc?: string
+  /** Imagen del mismo origen que recorta el teñido (CSS exige CORS para otras). */
+  mascara: string
   alt: string
   color?: string
   zIndex: number
@@ -45,6 +50,7 @@ interface BouquetLayerProps {
 function BouquetLayer({
   src,
   fallbackSrc,
+  mascara,
   alt,
   color,
   zIndex,
@@ -95,8 +101,8 @@ function BouquetLayer({
             style={{
               backgroundColor: color,
               mixBlendMode: 'color',
-              WebkitMaskImage: `url("${currentSrc}")`,
-              maskImage: `url("${currentSrc}")`,
+              WebkitMaskImage: `url("${mascara}")`,
+              maskImage: `url("${mascara}")`,
               WebkitMaskSize: 'contain',
               maskSize: 'contain',
               WebkitMaskRepeat: 'no-repeat',
@@ -113,8 +119,8 @@ function BouquetLayer({
             style={{
               backgroundColor: color,
               mixBlendMode: 'multiply',
-              WebkitMaskImage: `url("${currentSrc}")`,
-              maskImage: `url("${currentSrc}")`,
+              WebkitMaskImage: `url("${mascara}")`,
+              maskImage: `url("${mascara}")`,
               WebkitMaskSize: 'contain',
               maskSize: 'contain',
               WebkitMaskRepeat: 'no-repeat',
@@ -151,20 +157,17 @@ export function BouquetCanvas({
   monoColor,
   extras = [],
   className = '',
+  capas,
 }: BouquetCanvasProps) {
   const [hasError, setHasError] = useState(false)
 
   // Color del moño: usa monoColor si se pasa, o rosaColor por defecto
   const colorFinalMono = monoColor || rosaColor
 
-  // Prefijo con cero para cantidades: "06", "12", "24", "50"
-  const prefix = cantidad < 10 ? `0${cantidad}` : `${cantidad}`
-
-  // Rutas con fallback seguro de nombre para evitar problemas de codificación de la 'ñ'
-  const rutaPapel = `/ramo/${prefix}_papel.png`
-  const rutaRosas = `/ramo/${prefix}_rosas.png`
-  const rutaMono = `/ramo/${prefix}_moño.png`
-  const rutaMonoFallback = `/ramo/${prefix}_mono.png`
+  // Las capas se muestran desde R2; la copia local sirve de máscara y de respaldo.
+  const rutaPapel = capaRamo(cantidad, 'papel', capas)
+  const rutaRosas = capaRamo(cantidad, 'rosas', capas)
+  const rutaMono = capaRamo(cantidad, 'mono', capas)
 
   // Offset vertical del moño según la cantidad seleccionada
   const offsetTransformMono = MONO_OFFSETS[cantidad] ?? 'translateY(0%)'
@@ -215,6 +218,8 @@ export function BouquetCanvas({
           {/* ============================================================== */}
           <BouquetLayer
             src={rutaPapel}
+            fallbackSrc={capaLocal(cantidad, 'papel')}
+            mascara={capaLocal(cantidad, 'papel')}
             alt={`Pliego de Papel ${cantidad} Rosas`}
             color={papelColor1}
             zIndex={zIndexPapel}
@@ -229,7 +234,8 @@ export function BouquetCanvas({
           {/* ============================================================== */}
           <BouquetLayer
             src={rutaMono}
-            fallbackSrc={rutaMonoFallback}
+            fallbackSrc={capaLocal(cantidad, 'mono')}
+            mascara={capaLocal(cantidad, 'mono')}
             alt={`Moño de Satín ${cantidad} Rosas`}
             color={colorFinalMono}
             zIndex={zIndexMono}
@@ -245,6 +251,8 @@ export function BouquetCanvas({
           {/* ============================================================== */}
           <BouquetLayer
             src={rutaRosas}
+            fallbackSrc={capaLocal(cantidad, 'rosas')}
+            mascara={capaLocal(cantidad, 'rosas')}
             alt={`Cabezas de Rosas ${cantidad}`}
             color={rosaColor}
             zIndex={zIndexRosas}

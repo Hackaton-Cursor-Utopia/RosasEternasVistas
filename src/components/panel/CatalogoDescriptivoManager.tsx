@@ -5,10 +5,10 @@ import {
   fetchCatalogos,
   crearItemCatalogo,
   actualizarItemCatalogo,
-  desactivarItemCatalogo,
   type CatalogosAgrupados,
   type ItemCatalogo,
 } from '../../api/catalogos'
+import { mensajeError } from '../../api/client'
 
 type CategoriaClave = 'ColoresRosas' | 'Papeles' | 'Listones' | 'Extras'
 
@@ -41,8 +41,9 @@ const TABS: Array<{ id: CategoriaClave; label: string; icon: string; desc: strin
 
 export function CatalogoDescriptivoManager() {
   const [tabActual, setTabActual] = useState<CategoriaClave>('ColoresRosas')
-  const [catalogos, setCatalogos] = useState<CatalogosAgrupados>({})
-  const [cargando, setCargando] = useState(false)
+  const [datos, setCatalogos] = useState<CatalogosAgrupados | null>(null)
+  const catalogos: CatalogosAgrupados = datos ?? {}
+  const [error, setError] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
 
   // Formulario para nuevo elemento
@@ -53,12 +54,12 @@ export function CatalogoDescriptivoManager() {
   const [guardando, setGuardando] = useState(false)
 
   const recargar = async () => {
-    setCargando(true)
     try {
       const datos = await fetchCatalogos()
       setCatalogos(datos)
-    } finally {
-      setCargando(false)
+      setError(null)
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudieron cargar los catálogos.'))
     }
   }
 
@@ -76,29 +77,35 @@ export function CatalogoDescriptivoManager() {
     if (!nombre.trim()) return
 
     setGuardando(true)
-    const nuevo = await crearItemCatalogo(tabActual, {
-      nombre: nombre.trim(),
-      valorhex: tabActual !== 'Extras' ? colorHex : undefined,
-      precioextra: precioExtra,
-      icono: tabActual === 'Extras' ? icono : undefined,
-    })
-
-    if (nuevo) {
+    setError(null)
+    try {
+      const nuevo = await crearItemCatalogo(tabActual, {
+        nombre: nombre.trim(),
+        valorhex: tabActual !== 'Extras' ? colorHex : undefined,
+        precioextra: precioExtra,
+        icono: tabActual === 'Extras' ? icono : undefined,
+      })
       setNombre('')
       setPrecioExtra(0)
       setMensaje(`¡"${nuevo.nombre}" agregado con éxito al catálogo!`)
       setTimeout(() => setMensaje(null), 3500)
-      recargar()
+      await recargar()
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo guardar el elemento.'))
+    } finally {
+      setGuardando(false)
     }
-    setGuardando(false)
   }
 
   const handleToggleActivo = async (item: ItemCatalogo) => {
-    const res = await actualizarItemCatalogo(item.id, { activo: !item.activo })
-    if (res) {
+    setError(null)
+    try {
+      const res = await actualizarItemCatalogo(item.id, { activo: !item.activo })
       setMensaje(`"${item.nombre}" ${res.activo ? 'activado' : 'pausado'} para clientes.`)
       setTimeout(() => setMensaje(null), 3000)
-      recargar()
+      await recargar()
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo actualizar el elemento.'))
     }
   }
 
@@ -144,7 +151,7 @@ export function CatalogoDescriptivoManager() {
           </div>
         </div>
         <span className="rounded-full bg-primary/10 px-3 py-1 font-mono text-[11px] font-bold text-primary">
-          {itemsActuales.length} elementos
+          {datos ? itemsActuales.length : '—'} elementos
         </span>
       </div>
 
@@ -152,6 +159,12 @@ export function CatalogoDescriptivoManager() {
       {mensaje && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center text-[13px] font-bold text-emerald-800 animate-fade-in">
           {mensaje}
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="rounded-xl bg-error-container p-3 text-center text-[13px] font-bold text-on-error-container">
+          {error}
         </div>
       )}
 
@@ -242,7 +255,7 @@ export function CatalogoDescriptivoManager() {
             {(tabActual === 'Extras' || tabActual === 'Papeles') && (
               <div>
                 <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block mb-1">
-                  Precio Extra / Costo Adicional ($ MXN):
+                  Precio Extra / Costo Adicional ($ MXN, sin IVA):
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-[13px] text-on-surface-variant font-bold">$</span>
@@ -279,7 +292,7 @@ export function CatalogoDescriptivoManager() {
         <div className="lg:col-span-7 flex flex-col gap-3">
           <div className="flex items-center justify-between px-1">
             <h4 className="text-[12px] font-bold text-on-surface-variant uppercase tracking-wider">
-              Elementos Activos en Base de Datos
+              Elementos en Base de Datos
             </h4>
             <button
               type="button"
@@ -291,7 +304,18 @@ export function CatalogoDescriptivoManager() {
             </button>
           </div>
 
-          {itemsActuales.length === 0 ? (
+          {!datos ? (
+            <div className="rounded-2xl border border-dashed border-surface-variant/80 bg-surface-container-lowest p-8 text-center text-[13px] text-on-surface-variant">
+              <p className="font-bold text-on-surface">
+                {error ? 'No se pudo cargar el catálogo.' : 'Cargando catálogo...'}
+              </p>
+              {error && (
+                <button type="button" onClick={recargar} className="mt-3 rounded-xl bg-primary px-4 py-2 text-[12px] font-bold text-on-primary">
+                  Reintentar
+                </button>
+              )}
+            </div>
+          ) : itemsActuales.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-surface-variant/80 bg-surface-container-lowest p-8 text-center text-on-surface-variant">
               <Icon name="inventory_2" className="text-[32px] mx-auto text-on-surface-variant/60 mb-2" />
               <p className="text-[13px] font-bold text-on-surface">No hay elementos registrados aún.</p>
