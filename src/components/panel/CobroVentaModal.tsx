@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { Modal } from '../ui/Modal'
 import { CobroPanel } from '../orders/CobroPanel'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
@@ -39,6 +40,7 @@ export function CobroVentaModal({
   const [ocupado, setOcupado] = useState(false)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; duda: boolean } | null>(null)
+  const titulo = useId()
   const espera = useEspera()
   const estadoPrevio = useRef<string | null>(null)
   const enCurso = useRef(false)
@@ -128,11 +130,10 @@ export function CobroVentaModal({
                 : 'Pago total'
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Pantalla de cobro"
-      className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-inverse-surface/70 p-1 backdrop-blur-sm animate-fade-in min-[360px]:p-3 sm:p-4"
+    <Modal
+      onClose={onClose}
+      labelledBy={titulo}
+      className="items-start justify-center overflow-y-auto p-1 backdrop:bg-inverse-surface/70 backdrop:backdrop-blur-sm min-[360px]:p-3 sm:p-4"
     >
       <div className="my-auto flex w-full max-w-md flex-col gap-4 rounded-3xl bg-surface-container-lowest p-2 shadow-2xl ring-1 ring-surface-variant/80 min-[360px]:p-4">
         <div className="flex items-center justify-between border-b border-surface-variant/40 pb-3">
@@ -140,7 +141,7 @@ export function CobroVentaModal({
             <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
               {concepto} • CoDi
             </span>
-            <h3 className="font-headline text-lg font-bold text-on-surface">Dulce Eternidad</h3>
+            <h1 id={titulo} className="font-headline text-lg font-bold text-on-surface">Dulce Eternidad</h1>
           </div>
           <button
             type="button"
@@ -249,6 +250,6 @@ export function CobroVentaModal({
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

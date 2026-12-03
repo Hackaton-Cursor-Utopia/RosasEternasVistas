@@ -8,6 +8,7 @@ import { LibroPedidos } from '../components/panel/LibroPedidos'
 import { VendedorExpress } from '../components/panel/VendedorExpress'
 import { Icon } from '../components/ui/Icon'
 import { ATELIER } from '../lib/atelier'
+import { ZONA_MX } from '../lib/format'
 
 type ModoPanel = 'vender' | 'administrar'
 type SubTabAdmin = 'dashboard' | 'pedidos' | 'agregar' | 'materiales'
@@ -20,7 +21,7 @@ export function PanelPage() {
 
   const [fechaHoy] = useState(
     () =>
-      `Hoy: ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}`,
+      `Hoy: ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONA_MX })}`,
   )
 
   return (

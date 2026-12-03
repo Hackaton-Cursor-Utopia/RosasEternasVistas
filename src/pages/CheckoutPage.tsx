@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { useCheckout } from '../context/CheckoutContext'
 import { ATELIER, SUCURSALES } from '../lib/atelier'
-import { formatMxn } from '../lib/format'
+import { formatMxn, ZONA_MX } from '../lib/format'
 import { guardarMiPedido } from '../lib/misPedidos'
 import { waUrl } from '../lib/whatsapp'
 import { crearPedidoTienda, type MetodoTienda, type NuevoPedidoTienda } from '../api/shop'
@@ -215,7 +215,7 @@ function FormularioCheckout({ product }: { product: Producto }) {
       guardarMiPedido({
         token: pedido.order_token,
         folio: pedido.folio,
-        fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }),
+        fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONA_MX }),
         clienteNombre: nombre.trim(),
         clienteTelefono: telefono,
         clienteCorreo: correo.trim() || undefined,
@@ -362,30 +362,41 @@ function FormularioCheckout({ product }: { product: Producto }) {
               </h2>
 
               <div>
-                <label className="text-[11px] font-bold text-on-surface-variant">
+                <label htmlFor="ck-1" className="text-[11px] font-bold text-on-surface-variant">
                   Nombre Completo:
                 </label>
-                <input
+                <input id="ck-1"
                   type="text"
+                  name="nombre"
+                  autoComplete="name"
+                  enterKeyHint="next"
                   required
+                  aria-invalid={errorNombre ? true : undefined}
+                  aria-describedby={errorNombre ? 'ck-1-error' : undefined}
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
                   onBlur={() => setTocadoNombre(true)}
                   placeholder="Tu nombre o cómo llamarte"
                   className="mt-1 w-full rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[13px] text-on-surface ring-1 ring-surface-variant/70 outline-none focus:ring-2 focus:ring-primary"
                 />
-                {errorNombre && <p className="mt-1 text-[11px] font-bold text-error">{errorNombre}</p>}
+                {errorNombre && <p id="ck-1-error" className="mt-1 text-[11px] font-bold text-error">{errorNombre}</p>}
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-on-surface-variant">
+                <label htmlFor="ck-2" className="text-[11px] font-bold text-on-surface-variant">
                   WhatsApp (con clave lada):
                 </label>
                 <div className="mt-1 flex items-center rounded-xl bg-surface-container-low px-3.5 py-2.5 ring-1 ring-surface-variant/70">
                   <span className="text-[12px] font-bold text-on-surface-variant mr-1.5">+52</span>
-                  <input
+                  <input id="ck-2"
                     type="tel"
+                    name="telefono"
+                    autoComplete="tel-national"
+                    inputMode="tel"
+                    enterKeyHint="next"
                     required
+                    aria-invalid={errorTelefono ? true : undefined}
+                    aria-describedby={errorTelefono ? 'ck-2-error' : undefined}
                     value={telefono}
                     onChange={(e) => handleTelefonoChange(e.target.value)}
                     onBlur={() => setTocadoTelefono(true)}
@@ -393,15 +404,19 @@ function FormularioCheckout({ product }: { product: Producto }) {
                     className="w-full bg-transparent text-[13px] text-on-surface outline-none"
                   />
                 </div>
-                {errorTelefono && <p className="mt-1 text-[11px] font-bold text-error">{errorTelefono}</p>}
+                {errorTelefono && <p id="ck-2-error" className="mt-1 text-[11px] font-bold text-error">{errorTelefono}</p>}
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-on-surface-variant">
+                <label htmlFor="ck-3" className="text-[11px] font-bold text-on-surface-variant">
                   Correo Electrónico (Opcional):
                 </label>
-                <input
+                <input id="ck-3"
                   type="email"
+                  name="correo"
+                  autoComplete="email"
+                  spellCheck={false}
+                  enterKeyHint="done"
                   value={correo}
                   onChange={(e) => setCorreo(e.target.value)}
                   placeholder="Para enviarte copia del folio si deseas"
@@ -474,21 +489,29 @@ function FormularioCheckout({ product }: { product: Producto }) {
                 <div className="mt-2 space-y-3 rounded-2xl bg-surface-container-low p-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="sm:col-span-2">
-                      <label className="text-[11px] font-bold text-on-surface-variant">Calle y Número Exterior:</label>
-                      <input
+                      <label htmlFor="ck-4" className="text-[11px] font-bold text-on-surface-variant">Calle y Número Exterior:</label>
+                      <input id="ck-4"
                         type="text"
+                        name="calle"
+                        autoComplete="address-line1"
+                        enterKeyHint="next"
+                        aria-invalid={errorCalle ? true : undefined}
+                        aria-describedby={errorCalle ? 'ck-4-error' : undefined}
                         value={calleNumero}
                         onChange={(e) => setCalleNumero(e.target.value)}
                         onBlur={() => setTocadoCalle(true)}
                         placeholder="Ej. Av. Álvaro Obregón 150"
                         className="mt-1 w-full rounded-xl bg-surface-container-lowest px-3 py-2 text-[12px] text-on-surface ring-1 ring-surface-variant/70 outline-none"
                       />
-                      {errorCalle && <p className="mt-1 text-[10px] font-bold text-error">{errorCalle}</p>}
+                      {errorCalle && <p id="ck-4-error" className="mt-1 text-[10px] font-bold text-error">{errorCalle}</p>}
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-on-surface-variant">Interior (Opcional):</label>
-                      <input
+                      <label htmlFor="ck-5" className="text-[11px] font-bold text-on-surface-variant">Interior (Opcional):</label>
+                      <input id="ck-5"
                         type="text"
+                        name="interior"
+                        autoComplete="address-line2"
+                        enterKeyHint="next"
                         value={interior}
                         onChange={(e) => setInterior(e.target.value)}
                         placeholder="Depto 4B"
@@ -499,9 +522,12 @@ function FormularioCheckout({ product }: { product: Producto }) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] font-bold text-on-surface-variant">Colonia / Alcaldía:</label>
-                      <input
+                      <label htmlFor="ck-6" className="text-[11px] font-bold text-on-surface-variant">Colonia / Alcaldía:</label>
+                      <input id="ck-6"
                         type="text"
+                        name="colonia"
+                        autoComplete="address-level3"
+                        enterKeyHint="next"
                         value={colonia}
                         onChange={(e) => setColonia(e.target.value)}
                         placeholder="Ej. Roma Norte, Cuauhtémoc"
@@ -509,9 +535,12 @@ function FormularioCheckout({ product }: { product: Producto }) {
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-on-surface-variant">Código Postal:</label>
-                      <input
+                      <label htmlFor="ck-7" className="text-[11px] font-bold text-on-surface-variant">Código Postal:</label>
+                      <input id="ck-7"
                         type="text"
+                        name="codigo-postal"
+                        autoComplete="postal-code"
+                        enterKeyHint="next"
                         value={codigoPostal}
                         inputMode="numeric"
                         onChange={(e) => setCodigoPostal(e.target.value.replace(/\D/g, '').slice(0, 5))}
@@ -522,9 +551,11 @@ function FormularioCheckout({ product }: { product: Producto }) {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-bold text-on-surface-variant">Referencias para el chofer:</label>
-                    <input
+                    <label htmlFor="ck-8" className="text-[11px] font-bold text-on-surface-variant">Referencias para el chofer:</label>
+                    <input id="ck-8"
                       type="text"
+                      name="referencias"
+                      enterKeyHint="done"
                       value={referencias}
                       onChange={(e) => setReferencias(e.target.value)}
                       placeholder="Ej. Fachada blanca, entre calle Mérida y Frontera"

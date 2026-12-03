@@ -137,13 +137,17 @@ export function PedidosPage() {
                   )}
 
                   <div>
-                    <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block mb-1">
+                    <label htmlFor="pd-1" className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block mb-1">
                       Número Celular (10 dígitos):
                     </label>
                     <div className="flex items-center gap-2 rounded-xl bg-surface-container-low px-3.5 py-3 ring-1 ring-surface-variant/70 focus-within:ring-2 focus-within:ring-primary">
                       <Icon name="phone" className="text-[18px] text-primary" />
-                      <input
+                      <input id="pd-1"
                         type="tel"
+                        name="telefono"
+                        autoComplete="tel-national"
+                        inputMode="tel"
+                        enterKeyHint="done"
                         required
                         autoFocus
                         placeholder="Ej. 55 4912 8840"
@@ -207,11 +211,16 @@ export function PedidosPage() {
                 )}
 
                 <div>
-                  <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                  <label htmlFor="pd-2" className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
                     Folio de Pedido:
                   </label>
-                  <input
+                  <input id="pd-2"
                     type="text"
+                    name="folio"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="next"
                     required
                     value={folioInput}
                     onChange={(e) => setFolioInput(e.target.value)}
@@ -221,11 +230,15 @@ export function PedidosPage() {
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                  <label htmlFor="pd-3" className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
                     Teléfono Celular Registrado:
                   </label>
-                  <input
+                  <input id="pd-3"
                     type="tel"
+                    name="telefono"
+                    autoComplete="tel-national"
+                    inputMode="tel"
+                    enterKeyHint="search"
                     value={telefonoInput}
                     onChange={(e) => setTelefonoInput(e.target.value)}
                     placeholder="Confirma tu número de 10 dígitos"
@@ -421,7 +434,7 @@ function DetallePedido({ token, local, onCerrar }: DetallePedidoProps) {
                               ? 'bg-secondary-container/20 ring-2 ring-primary shadow-xs'
                               : completado
                                 ? 'bg-tertiary-fixed/20 text-tertiary'
-                                : 'bg-surface-container-low text-on-surface-variant/60 opacity-70'
+                                : 'bg-surface-container-low text-on-surface-variant'
                           }`}
                         >
                           <div

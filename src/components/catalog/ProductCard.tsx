@@ -55,6 +55,8 @@ export function ProductCard({
               isAgotado ? 'grayscale contrast-75 opacity-85' : ''
             }`}
             loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : undefined}
+            decoding="async"
           />
         ) : (
           <div

@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useId, useRef } from 'react'
 import { Icon } from '../ui/Icon'
+import { Modal } from '../ui/Modal'
 import { CobroVentaModal } from './CobroVentaModal'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
@@ -31,6 +32,7 @@ export function LibroPedidos() {
   const [filtro, setFiltro] = useState<FiltroEstado>('todos')
   const [pedidos, setPedidos] = useState<PedidoGuardado[] | null>(null)
   const [errorLista, setErrorLista] = useState<string | null>(null)
+  const tituloDetalle = useId()
   const [pedidoDetalle, setPedidoDetalle] = useState<PedidoGuardado | null>(null)
   const [errorDetalle, setErrorDetalle] = useState<string | null>(null)
   const [copiadoFolio, setCopiadoFolio] = useState(false)
@@ -377,14 +379,18 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
       {/* MODAL DE DETALLE DEL PEDIDO, COBRO POR QR Y CONTROL OPERATIVO   */}
       {/* ============================================================== */}
       {pedidoDetalle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-fade-in">
+        <Modal
+          onClose={() => abrirDetalle(null)}
+          labelledBy={tituloDetalle}
+          className="items-center justify-center p-4 backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+        >
           <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/60">
             {/* Header del Modal */}
             <div className="flex items-center justify-between border-b border-surface-variant/40 px-6 py-4">
               <div className="flex items-center gap-2.5">
-                <span className="font-mono text-xl font-bold text-primary">
+                <h1 id={tituloDetalle} className="font-mono text-xl font-bold text-primary">
                   {pedidoDetalle.folio}
-                </span>
+                </h1>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                     getEstadoBadge(pedidoDetalle.estado).cls
@@ -404,6 +410,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
               <button
                 type="button"
                 onClick={() => abrirDetalle(null)}
+                aria-label="Cerrar detalle del pedido"
                 className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <Icon name="close" className="text-[20px]" />
@@ -489,7 +496,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                         type="button"
                         onClick={() => handlePagoManual('efectivo', true)}
                         disabled={procesandoPago}
-                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-[12px] font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-[12px] font-bold text-white shadow-sm hover:bg-emerald-800 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
                       >
                         <Icon name="task_alt" className="text-[17px]" />
                         <span>Efectivo y entregado</span>
@@ -501,7 +508,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                 /* ESTADO 100% LIQUIDADO */
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-white shrink-0 shadow-xs">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-700 text-white shrink-0 shadow-xs">
                       <Icon name="check" className="text-[22px]" />
                     </span>
                     <div>
@@ -519,7 +526,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                     <button
                       type="button"
                       onClick={() => handleCambiarEstado('entregado')}
-                      className="shrink-0 flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-700 active:scale-95 transition-all shadow-xs"
+                      className="shrink-0 flex items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-800 active:scale-95 transition-all shadow-xs"
                     >
                       <Icon name="task_alt" className="text-[15px]" />
                       <span>Marcar Entregado</span>
@@ -586,7 +593,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                     onClick={() => handleCambiarEstado('entregado')}
                     className={`flex flex-col items-center justify-center rounded-xl p-2.5 text-center text-[11px] font-bold transition-all ${
                       pedidoDetalle.estado === 'entregado'
-                        ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-600'
+                        ? 'bg-emerald-700 text-white shadow-sm ring-2 ring-emerald-700'
                         : 'bg-surface-container-lowest text-on-surface hover:bg-surface-variant/50'
                     }`}
                   >
@@ -753,7 +760,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {cobro && (

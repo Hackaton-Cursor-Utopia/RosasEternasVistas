@@ -1,5 +1,5 @@
 import type { MetodoEntrega, ModalidadPago } from '../types/models'
-import { formatMxn, formatMxnExact } from './format'
+import { formatMxn, formatMxnExact, ZONA_MX } from './format'
 import { PEDIDOS_MOCK } from '../mocks/sales.mock'
 
 const STORAGE_KEY = 'de-pedidos-dispositivo'
@@ -146,7 +146,7 @@ export function liquidarSaldoPedido(folio: string): PedidoGuardado | undefined {
     saldoRestante: 0,
     pagadoHoy: actual.total,
     estadoPago: 'pagado',
-    fechaPago: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+    fechaPago: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_MX }),
   })
 }
 

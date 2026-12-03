@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { ATELIER } from '../lib/atelier'
-import { formatMxn } from '../lib/format'
+import { formatMxn, ZONA_MX } from '../lib/format'
 import { generarTextoTicket } from '../lib/ordersStorage'
 import { buscarMiPedido, comoTicket, guardarMiPedido, type PedidoDispositivo } from '../lib/misPedidos'
 import { usePedidoTienda } from '../hooks/usePedidoTienda'
@@ -88,7 +88,7 @@ export function ConfirmacionPage() {
   const abonado = Number(pedido.amount_paid) > 0
 
   const marcaDeTiempo = () =>
-    new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: ZONA_MX })
 
   const anotarRecibo = (cambios: Partial<PedidoDispositivo>) => {
     if (!local) return

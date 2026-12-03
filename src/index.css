@@ -148,3 +148,42 @@
     print-color-adjust: exact !important;
   }
 }
+
+/* Ventanas modales nativas: el desplazamiento no se pasa a la página de atrás. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Foco visible con teclado: varios campos y botones quitan el contorno nativo. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* En pantallas táctiles los campos de texto miden 16 px: Safari en iPhone no acerca la
+   pantalla al enfocarlos, así que ya no hace falta bloquear el zoom del usuario. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='button'], [type='submit']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/* Movimiento reducido: los indicadores de carga siguen girando, pero despacio, y lo decorativo se detiene. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation-duration: 4s;
+  }
+
+  .animate-ping,
+  .animate-pulse,
+  .soft-pulse {
+    animation: none;
+  }
+}

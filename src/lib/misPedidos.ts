@@ -1,5 +1,6 @@
 import type { MetodoEntrega, ModalidadPago, PedidoTienda } from '../types/models'
 import type { PedidoGuardado } from './ordersStorage'
+import { ZONA_MX } from './format'
 
 /**
  * Pedidos hechos desde este dispositivo. Solo guarda lo que el cliente capturó y
@@ -67,7 +68,7 @@ export function comoTicket(
     folio: pedido.folio,
     fecha:
       local?.fecha ??
-      (pedido.created_at ? new Date(pedido.created_at).toLocaleDateString('es-MX') : ''),
+      (pedido.created_at ? new Date(pedido.created_at).toLocaleDateString('es-MX', { timeZone: ZONA_MX }) : ''),
     // El servidor no devuelve datos del cliente: solo los conserva este navegador.
     clienteNombre: local?.clienteNombre ?? '',
     clienteTelefono: local ? `52${local.clienteTelefono}` : '',

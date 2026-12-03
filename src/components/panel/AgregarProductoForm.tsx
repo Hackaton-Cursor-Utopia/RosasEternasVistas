@@ -471,7 +471,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                     }}
                     className={`flex items-center justify-center gap-1.5 rounded-xl p-2.5 text-[12px] font-bold transition-all ${
                       estadoDisponibilidad === 'activo'
-                        ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-600'
+                        ? 'bg-emerald-700 text-white shadow-sm ring-2 ring-emerald-700'
                         : 'bg-surface-container-lowest text-on-surface hover:bg-surface-variant/50'
                     }`}
                   >
@@ -518,11 +518,14 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-on-surface-variant">
+                <label htmlFor="ap-1" className="text-[11px] font-bold text-on-surface-variant">
                   Nombre del Ramo:
                 </label>
-                <input
+                <input id="ap-1"
                   type="text"
+                  name="nombre"
+                  autoComplete="off"
+                  enterKeyHint="next"
                   required
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
@@ -532,10 +535,10 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-on-surface-variant">
+                <label htmlFor="ap-2" className="text-[11px] font-bold text-on-surface-variant">
                   Descripción o Especificaciones:
                 </label>
-                <textarea
+                <textarea id="ap-2"
                   rows={3}
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
@@ -546,12 +549,12 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-on-surface-variant">
+                  <label htmlFor="ap-3" className="text-[11px] font-bold text-on-surface-variant">
                     Precio Unitario (MXN):
                   </label>
                   <div className="mt-1 flex items-center rounded-xl bg-surface-container-low px-3.5 py-2.5 ring-1 ring-surface-variant/70">
                     <span className="text-[12px] font-bold text-primary mr-1">$</span>
-                    <input
+                    <input id="ap-3"
                       type="number"
                       min="0.01"
                       step="0.01"
@@ -566,10 +569,10 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-on-surface-variant">
+                  <label htmlFor="ap-4" className="text-[11px] font-bold text-on-surface-variant">
                     Cantidad de Rosas:
                   </label>
-                  <input
+                  <input id="ap-4"
                     type="number"
                     min={1}
                     required
@@ -582,10 +585,10 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-on-surface-variant">
+                  <label htmlFor="ap-5" className="text-[11px] font-bold text-on-surface-variant">
                     Ocasión / Temporada:
                   </label>
-                  <select
+                  <select id="ap-5"
                     value={ocasion}
                     onChange={(e) => setOcasion(e.target.value)}
                     className="mt-1 w-full rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[12px] font-semibold text-on-surface ring-1 ring-surface-variant/70 outline-none"
@@ -599,10 +602,10 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-on-surface-variant">
+                  <label htmlFor="ap-6" className="text-[11px] font-bold text-on-surface-variant">
                     Colección:
                   </label>
-                  <select
+                  <select id="ap-6"
                     value={coleccion}
                     onChange={(e) => setColeccion(e.target.value)}
                     className="mt-1 w-full rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[12px] font-semibold text-on-surface ring-1 ring-surface-variant/70 outline-none"
@@ -669,7 +672,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                 onClick={() => setFiltroAdmin('disponibles')}
                 className={`rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-all ${
                   filtroAdmin === 'disponibles'
-                    ? 'bg-emerald-600 text-white shadow-xs'
+                    ? 'bg-emerald-700 text-white shadow-xs'
                     : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                 }`}
               >
@@ -786,7 +789,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                                 // Se guarda al salir del campo o con Enter, no en cada tecla.
                                 onBlur={(e) => handleCambiarStockManual(ramo, e.target.value)}
                                 onKeyDown={(e) => {
-                                  if (e.key === 'Enter') e.currentTarget.blur()
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
                                 }}
                                 className="w-12 rounded bg-surface-container-low px-1 py-0.5 text-center text-[11px] font-bold text-on-surface ring-1 ring-surface-variant outline-none"
                               />
@@ -813,7 +816,7 @@ export function AgregarProductoForm({ onSuccess, onCancel }: AgregarProductoForm
                         onClick={() => handleToggleAgotado(ramo)}
                         className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-all active:scale-95 ${
                           esAgotado
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
+                            ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-xs'
                             : 'bg-error-container text-on-error-container hover:bg-error hover:text-white'
                         }`}
                       >

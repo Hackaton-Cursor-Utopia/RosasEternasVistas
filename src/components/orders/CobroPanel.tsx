@@ -113,14 +113,17 @@ export function CobroPanel({
           )}
 
           <div className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary-container/20 px-3 py-2.5 text-[12px] font-semibold text-primary">
-            <span className="h-2.5 w-2.5 animate-ping rounded-full bg-primary" />
+            <span aria-hidden="true" className="h-2.5 w-2.5 animate-ping rounded-full bg-primary" />
             <span>
               Esperando el pago
-              {segundos === null
-                ? ''
-                : segundos > 0
-                  ? ` • vence en ${reloj(segundos)} (${formatHora(venceEn)})`
-                  : ' • verificando vencimiento'}
+              {/* El reloj cambia cada segundo: no se anuncia a lectores de pantalla. */}
+              <span aria-live="off">
+                {segundos === null
+                  ? ''
+                  : segundos > 0
+                    ? ` • vence en ${reloj(segundos)} (${formatHora(venceEn)})`
+                    : ' • verificando vencimiento'}
+              </span>
             </span>
           </div>
           {qrString && (
@@ -133,7 +136,7 @@ export function CobroPanel({
 
       {estado === 'pagado' && (
         <div className="w-full rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-          <div className="mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm">
+          <div className="mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-700 text-white shadow-sm">
             <Icon name="check_circle" className="text-[28px]" />
           </div>
           <h4 className="font-headline text-lg font-bold text-emerald-950">Pago confirmado</h4>

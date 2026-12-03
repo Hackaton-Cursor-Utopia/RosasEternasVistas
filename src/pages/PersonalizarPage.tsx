@@ -610,9 +610,12 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
               <div className="flex flex-col gap-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[11px] font-semibold text-on-surface-variant">Para:</label>
-                    <input
+                    <label htmlFor="pz-1" className="text-[11px] font-semibold text-on-surface-variant">Para:</label>
+                    <input id="pz-1"
                       type="text"
+                      name="para"
+                      autoComplete="off"
+                      enterKeyHint="next"
                       value={para}
                       onChange={(e) => setPara(e.target.value)}
                       placeholder="Ej. Valeria"
@@ -620,9 +623,12 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-semibold text-on-surface-variant">De parte de:</label>
-                    <input
+                    <label htmlFor="pz-2" className="text-[11px] font-semibold text-on-surface-variant">De parte de:</label>
+                    <input id="pz-2"
                       type="text"
+                      name="de"
+                      autoComplete="off"
+                      enterKeyHint="next"
                       value={de}
                       onChange={(e) => setDe(e.target.value)}
                       placeholder="Ej. Carlos"
@@ -632,8 +638,8 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-on-surface-variant">Mensaje manuscrito:</label>
-                  <textarea
+                  <label htmlFor="pz-3" className="text-[11px] font-semibold text-on-surface-variant">Mensaje manuscrito:</label>
+                  <textarea id="pz-3"
                     rows={3}
                     value={mensajeCaligrafia}
                     onChange={(e) => setMensajeCaligrafia(e.target.value)}

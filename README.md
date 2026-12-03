@@ -1,5 +1,18 @@
 # React + TypeScript + Vite
 
+## Cómo correrlo (solo pnpm)
+
+Este proyecto usa únicamente **pnpm 11.10.0** (fijado en `package.json`; otro gestor de paquetes falla al instalar a propósito).
+
+```sh
+pnpm install --frozen-lockfile   # dependencias exactas del pnpm-lock.yaml
+pnpm dev                         # servidor de desarrollo en http://localhost:5173
+pnpm build                       # tsc + vite build
+pnpm lint                        # oxlint
+```
+
+Una vez instalado, los scripts se ejecutan siempre con `pnpm <script>`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

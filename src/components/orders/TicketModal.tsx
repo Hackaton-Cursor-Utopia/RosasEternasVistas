@@ -1,5 +1,7 @@
+import { useId } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../ui/Icon'
+import { Modal } from '../ui/Modal'
 import { ATELIER } from '../../lib/atelier'
 import { formatMxn, formatMxnExact } from '../../lib/format'
 import type { PedidoGuardado } from '../../lib/ordersStorage'
@@ -20,10 +22,10 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
         <h2 className="font-headline text-2xl font-bold tracking-tight text-primary">
           Dulce Eternidad
         </h2>
-        <p className="text-[11px] font-semibold text-neutral-500 uppercase tracking-widest mt-0.5">
+        <p className="text-[11px] font-semibold text-neutral-600 uppercase tracking-widest mt-0.5">
           Atelier Floral • CDMX
         </p>
-        <p className="text-[10px] text-neutral-400 mt-0.5">
+        <p className="text-[10px] text-neutral-500 mt-0.5">
           {ATELIER.razonSocial}
         </p>
       </div>
@@ -31,11 +33,11 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
       {/* Folio y Estatus */}
       <div className="flex items-center justify-between bg-neutral-50 rounded-2xl p-3 border border-neutral-200/80 text-[12px]">
         <div>
-          <span className="block text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Folio</span>
+          <span className="block text-[9px] font-bold text-neutral-600 uppercase tracking-wider">Folio</span>
           <span className="font-mono text-base font-bold text-primary">{pedido.folio}</span>
         </div>
         <div className="text-right">
-          <span className="block text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Estatus Pago</span>
+          <span className="block text-[9px] font-bold text-neutral-600 uppercase tracking-wider">Estatus Pago</span>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
               isPagado
@@ -52,27 +54,27 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
       {/* Datos del Cliente y Fecha */}
       <div className="space-y-1.5 border-b border-dashed border-neutral-200 pb-3 text-[12px]">
         <div className="flex justify-between">
-          <span className="text-neutral-500">Fecha de registro:</span>
+          <span className="text-neutral-600">Fecha de registro:</span>
           <span className="font-semibold text-neutral-800">{pedido.fecha}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-neutral-500">Cliente solicitante:</span>
+          <span className="text-neutral-600">Cliente solicitante:</span>
           <span className="font-semibold text-neutral-900">{pedido.clienteNombre || '—'}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-neutral-500">WhatsApp / Teléfono:</span>
+          <span className="text-neutral-600">WhatsApp / Teléfono:</span>
           <span className="font-mono font-semibold text-neutral-800">
             {pedido.clienteTelefono ? `+${pedido.clienteTelefono}` : '—'}
           </span>
         </div>
         {pedido.clienteCorreo && (
           <div className="flex justify-between">
-            <span className="text-neutral-500">Correo registrado:</span>
+            <span className="text-neutral-600">Correo registrado:</span>
             <span className="font-semibold text-neutral-800">{pedido.clienteCorreo}</span>
           </div>
         )}
         <div className="flex justify-between">
-          <span className="text-neutral-500">Modalidad de entrega:</span>
+          <span className="text-neutral-600">Modalidad de entrega:</span>
           <span className="font-semibold text-neutral-800 text-right max-w-[210px] truncate">
             {pedido.entrega === 'envio'
               ? `Domicilio CDMX (${pedido.direccion || 'Registrada'})`
@@ -83,14 +85,14 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
 
       {/* Desglose de Artículos */}
       <div className="space-y-1.5 border-b border-dashed border-neutral-200 pb-3">
-        <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">
+        <span className="text-[10px] font-bold text-neutral-600 uppercase tracking-wider">
           Detalle del Encargo
         </span>
         <div className="flex justify-between text-[13px] items-start">
           <div className="max-w-[220px]">
             <p className="font-bold text-neutral-900 leading-snug">{pedido.productoNombre}</p>
             {pedido.productoPiezas > 0 && (
-              <p className="text-[11px] text-neutral-500">
+              <p className="text-[11px] text-neutral-600">
                 {pedido.productoPiezas} Rosas Satinadas Artesanales
               </p>
             )}
@@ -126,10 +128,10 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
 
       {/* Pie de Ticket / Sello */}
       <div className="mt-1 flex flex-col items-center justify-center text-center border-t border-dashed border-neutral-300 pt-3">
-        <span className="text-[10px] font-bold text-neutral-400 tracking-widest uppercase">
+        <span className="text-[10px] font-bold text-neutral-500 tracking-widest uppercase">
           ★ HECHO A MANO EN CDMX ★
         </span>
-        <p className="text-[10px] text-neutral-400 mt-0.5">
+        <p className="text-[10px] text-neutral-500 mt-0.5">
           Conserva este ticket para cualquier consulta o aclaración.
         </p>
       </div>
@@ -138,6 +140,7 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
 }
 
 export function TicketModal({ pedido, onClose }: TicketModalProps) {
+  const titulo = useId()
   const handlePrint = () => {
     window.print()
   }
@@ -145,19 +148,19 @@ export function TicketModal({ pedido, onClose }: TicketModalProps) {
   return (
     <>
       {/* Modal visible en pantalla centrado */}
-      <div
-        className="fixed inset-0 z-[80] flex items-center justify-center bg-inverse-surface/60 backdrop-blur-sm p-4 overflow-y-auto animate-fade-in"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose()
-        }}
+      <Modal
+        onClose={onClose}
+        labelledBy={titulo}
+        cerrarAlTocarFuera
+        className="items-center justify-center overflow-y-auto p-4 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm"
       >
         <div className="relative flex w-full max-w-sm sm:max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/80 my-auto">
           {/* Encabezado barra modal */}
           <div className="flex items-center justify-between border-b border-surface-variant/40 px-5 py-3.5 bg-surface-container-low">
-            <span className="text-[11px] font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+            <h1 id={titulo} className="text-[11px] font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
               <Icon name="receipt_long" className="text-[16px]" />
               Ticket / Recibo Digital
-            </span>
+            </h1>
             <button
               type="button"
               onClick={onClose}
@@ -192,7 +195,7 @@ export function TicketModal({ pedido, onClose }: TicketModalProps) {
             </button>
           </div>
         </div>
-      </div>
+      </Modal>
 
       {/* Portal directo en document.body para impresión limpia (1 sola hoja, visible y centrado) */}
       {typeof document !== 'undefined' &&

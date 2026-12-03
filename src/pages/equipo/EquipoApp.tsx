@@ -115,14 +115,18 @@ export function EquipoApp() {
 
         <form onSubmit={handleLogin} className="mt-6 flex flex-col gap-4">
           <div>
-            <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+            <label htmlFor="eq-1" className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
               Usuario de Taller
             </label>
             <div className="mt-1 flex items-center gap-2 rounded-xl bg-surface-container-low px-3.5 py-2.5 ring-1 ring-surface-variant/70">
               <Icon name="person" className="text-[18px] text-primary" />
-              <input
+              <input id="eq-1"
                 type="text"
+                name="usuario"
                 required
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
                 value={usuario}
                 onChange={(e) => setUsuario(e.target.value)}
                 autoComplete="username"
@@ -134,13 +138,15 @@ export function EquipoApp() {
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+            <label htmlFor="eq-2" className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
               Contraseña
             </label>
             <div className="mt-1 flex items-center gap-2 rounded-xl bg-surface-container-low px-3.5 py-2.5 ring-1 ring-surface-variant/70">
               <Icon name="lock" className="text-[18px] text-primary" />
-              <input
+              <input id="eq-2"
                 type="password"
+                name="password"
+                enterKeyHint="go"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

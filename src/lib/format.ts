@@ -1,3 +1,6 @@
+/** Hora de la ciudad del atelier: un celular con otra zona no debe mostrar horas corridas. */
+export const ZONA_MX = 'America/Mexico_City'
+
 const mxn = new Intl.NumberFormat('es-MX', {
   style: 'currency',
   currency: 'MXN',
@@ -25,7 +28,7 @@ export function formatHora(iso: string | null | undefined): string {
   if (!iso) return ''
   const fecha = new Date(iso)
   if (Number.isNaN(fecha.getTime())) return ''
-  return fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+  return fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_MX })
 }
 
 /** Devuelve los 10 dígitos de un celular mexicano, o null si no es válido. */

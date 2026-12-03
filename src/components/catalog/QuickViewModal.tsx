@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useId } from 'react'
 import { Icon } from '../ui/Icon'
+import { Modal } from '../ui/Modal'
 import { formatMxn } from '../../lib/format'
 import { useFavorites } from '../../context/FavoritesContext'
 import { waUrl } from '../../lib/whatsapp'
@@ -25,14 +26,7 @@ export function QuickViewModal({
   const isAgotado = product.stock === 0 || product.estado === 'agotado'
   const isPocasPiezas = !isAgotado && product.stock <= 3 && product.stock > 0
 
-  // Cerrar con Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  const titulo = useId()
 
   const handleComprar = () => {
     onBuy(product, delivery ?? 'envio')
@@ -45,11 +39,11 @@ export function QuickViewModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-inverse-surface/60 backdrop-blur-sm p-0 sm:p-4 animate-fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
+    <Modal
+      onClose={onClose}
+      labelledBy={titulo}
+      cerrarAlTocarFuera
+      className="items-end justify-center p-0 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm sm:items-center sm:p-4"
     >
       <div className="relative flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-surface-container-lowest p-5 pb-10 sm:p-6 shadow-2xl ring-1 ring-surface-variant/80">
         {/* Botón Cerrar */}
@@ -94,9 +88,9 @@ export function QuickViewModal({
                 <Icon name="handyman" className="text-[14px]" />
                 Hecho a mano en CDMX
               </span>
-              <h3 className="font-headline text-2xl font-bold text-on-surface mt-1 leading-tight">
+              <h1 id={titulo} className="font-headline text-2xl font-bold text-on-surface mt-1 leading-tight">
                 {product.nombre}
-              </h3>
+              </h1>
               <p className="mt-2 text-[13px] text-on-surface-variant leading-relaxed">
                 {product.descripcion}
               </p>
@@ -188,6 +182,6 @@ export function QuickViewModal({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

@@ -1,5 +1,7 @@
 import type { MetodoEntrega, Producto } from '../../types/models'
+import { useId } from 'react'
 import { Icon } from '../ui/Icon'
+import { Modal } from '../ui/Modal'
 
 type DeliveryModalProps = {
   product: Producto
@@ -10,19 +12,20 @@ type DeliveryModalProps = {
 }
 
 export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }: DeliveryModalProps) {
+  const titulo = useId()
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-inverse-surface/60 backdrop-blur-sm p-0 sm:p-4 animate-fade-in"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
+    <Modal
+      onClose={onClose}
+      labelledBy={titulo}
+      cerrarAlTocarFuera
+      className="items-end justify-center p-0 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm sm:items-center sm:p-4"
     >
       <div className="flex w-full max-w-lg flex-col gap-4 rounded-t-3xl sm:rounded-2xl bg-surface-container-lowest p-6 pb-10 sm:pb-6 shadow-2xl max-h-[90dvh] overflow-y-auto">
         <div className="mx-auto mb-1 h-1.5 w-12 rounded-full bg-surface-variant shrink-0" />
         <div className="flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold tracking-wide text-primary uppercase">Confirmar Entrega</span>
-            <h3 className="font-headline text-xl font-semibold text-on-surface">{product.nombre}</h3>
+            <h1 id={titulo} className="font-headline text-xl font-semibold text-on-surface">{product.nombre}</h1>
           </div>
           <button
             type="button"
@@ -83,6 +86,6 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
           <Icon name="arrow_forward" className="text-[18px]" />
         </button>
       </div>
-    </div>
+    </Modal>
   )
 }

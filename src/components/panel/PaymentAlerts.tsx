@@ -100,7 +100,7 @@ export function PaymentAlerts() {
               >
                 <span
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${
-                    recibido ? 'bg-emerald-600' : 'bg-amber-600'
+                    recibido ? 'bg-emerald-700' : 'bg-amber-700'
                   }`}
                 >
                   <Icon name={recibido ? 'payments' : 'manage_search'} className="text-[22px]" />
