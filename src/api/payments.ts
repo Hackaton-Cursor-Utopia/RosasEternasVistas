@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
 import { cobrarPorFolioDemo } from '../mocks/ventas.mock'
 
@@ -19,17 +20,27 @@ export async function solicitarCobroPushCodi(
   telefono: string,
 ): Promise<CobroSolicitado> {
   if (USE_MOCKS) return cobrarPorFolioDemo(folio, 'push')
-  return apiRequest<CobroSolicitado>('pagos/solicitar-codi', {
+  const ambito = `push-${folio}`
+  const body = { folio, telefono: telefono.replace(/\D/g, '') }
+  const res = await apiRequest<CobroSolicitado>('pagos/solicitar-codi', {
     method: 'POST',
-    body: { folio, telefono: telefono.replace(/\D/g, '') },
+    body,
+    headers: cabeceraIdempotencia(claveReutilizable(ambito, body)),
   })
+  liberarClave(ambito)
+  return res
 }
 
 /** Requiere sesión. Si ya hay un QR vigente por el mismo monto, el servidor lo reutiliza. */
 export async function solicitarQrCobroCodi(folio: string): Promise<CobroSolicitado> {
   if (USE_MOCKS) return cobrarPorFolioDemo(folio, 'qr')
-  return apiRequest<CobroSolicitado>('pagos/solicitar-qr', {
+  const ambito = `qr-${folio}`
+  const body = { folio }
+  const res = await apiRequest<CobroSolicitado>('pagos/solicitar-qr', {
     method: 'POST',
-    body: { folio },
+    body,
+    headers: cabeceraIdempotencia(claveReutilizable(ambito, body)),
   })
+  liberarClave(ambito)
+  return res
 }

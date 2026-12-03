@@ -1,4 +1,5 @@
 import { api } from './client'
+import { cabeceraIdempotencia } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
 import {
   cancelarVentaDemo,
@@ -18,6 +19,8 @@ export interface NuevaVenta {
   delivery?: EntregaVenta
   expected_total?: string
   notes?: string
+  /** Venta de vitrina que se entrega al pagarse: el servidor la pasa a "Listo". */
+  immediate_delivery?: boolean
 }
 
 export interface VentaCreada {
@@ -26,15 +29,27 @@ export interface VentaCreada {
 }
 
 /** Registra la venta y, si se pide, crea el cobro en la misma operación. */
-export async function crearVenta(body: NuevaVenta): Promise<VentaCreada> {
+export async function crearVenta(body: NuevaVenta, clave: string): Promise<VentaCreada> {
   if (USE_MOCKS) return crearVentaDemo(body)
-  return api.post<VentaCreada>('/sales', body)
+  return api.post<VentaCreada>('/sales', body, { headers: cabeceraIdempotencia(clave) })
 }
 
-/** Avance operativo del taller; no cambia nada de dinero. */
-export async function marcarVentaLista(id: number): Promise<void> {
-  if (USE_MOCKS) return
-  await api.patch(`/sales/${id}/status`, { status: 'listo' })
+export interface NuevoCobro {
+  method: 'qr' | 'push'
+  /** Sin monto, el servidor cobra el saldo. */
+  amount?: string
+  phone?: string
+  force_new?: boolean
+}
+
+/** Cobro (QR o notificación) por el saldo o por un monto menor de una venta ya registrada. */
+export async function crearCobro(
+  ventaId: number,
+  body: NuevoCobro,
+  clave: string,
+): Promise<{ sale: Venta; payment: Cobro }> {
+  if (USE_MOCKS) throw new Error('Esta acción no está disponible en el modo demostración.')
+  return api.post(`/sales/${ventaId}/payments`, body, { headers: cabeceraIdempotencia(clave) })
 }
 
 /** Resuelve un pago en revisión. Rechazarlo implica devolver el dinero por fuera. */
@@ -71,4 +86,21 @@ export async function resumenPanel(): Promise<ResumenPanel> {
     }),
   ])
   return { ventas: ventas.summary, porCobrar: saldos.summary }
+}
+
+export interface DatosImpresionQr {
+  payment_id: number
+  folio: string
+  amount: string
+  sale_total: string
+  balance: string
+  qr_string: string
+  items: Array<{ name: string; qty: number }>
+  customer_name: string | null
+}
+
+/** Datos para imprimir el QR de un cobro pendiente y vigente (el servidor responde 409 si ya no sirve). */
+export async function datosParaImprimirQr(cobroId: number): Promise<DatosImpresionQr> {
+  if (USE_MOCKS) throw new Error('Imprimir el QR necesita el servidor.')
+  return api.get<DatosImpresionQr>(`/payments/${cobroId}/print-data`)
 }

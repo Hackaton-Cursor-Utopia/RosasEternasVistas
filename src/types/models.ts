@@ -168,6 +168,8 @@ export interface ErrorRespuesta {
 
 export interface RenglonVenta {
   product_id?: number
+  /** Venta express: precio final (con IVA) escrito por el vendedor. */
+  express?: { name: string; unit_price: string; save_to_inventory?: boolean }
   custom?: {
     roses: number
     name?: string
@@ -219,6 +221,8 @@ export interface Cotizacion {
   deposit_allowed: boolean
   deposit_percent: string
   deposit_amount: string | null
+  /** Botones 30 % / 50 % con el monto que calcula el servidor (vacío si no hay anticipo). */
+  deposit_options?: Array<{ percent: number; amount: string }>
 }
 
 export type MetodoCobro = 'codi_qr' | 'codi_push' | 'printed_qr' | 'manual'
@@ -236,14 +240,33 @@ export interface Cobro {
   push_phone_masked: string | null
   expires_at: string | null
   paid_at: string | null
+  created_at?: string | null
   counted: boolean
   review_reason: string | null
   review_resolution: string | null
 }
 
+export interface RenglonVentaServidor {
+  id: number
+  product_id: number | null
+  name: string
+  qty: number
+  unit_price: string
+  line_total: string
+  description: string | null
+}
+
+export type CanalVenta = 'pos' | 'express' | 'shop' | 'printed_qr'
+
 export interface Venta {
   id: number
   folio: string
+  channel?: CanalVenta
+  created_at?: string
+  items?: RenglonVentaServidor[]
+  items_summary?: string
+  notes?: string | null
+  settled_at?: string | null
   status: EstadoVenta
   order_status: string
   payment_status: EstadoPagoVenta

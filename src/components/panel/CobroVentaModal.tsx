@@ -4,8 +4,9 @@ import { Modal } from '../ui/Modal'
 import { CobroPanel } from '../orders/CobroPanel'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
-import { consultarVenta } from '../../api/sales'
-import { solicitarCobroPushCodi, solicitarQrCobroCodi } from '../../api/payments'
+import { consultarVenta, crearCobro, datosParaImprimirQr, type DatosImpresionQr, type NuevoCobro } from '../../api/sales'
+import { useClaveIntento } from '../../lib/idempotencia'
+import { QrParaImprimir } from './QrParaImprimir'
 import { mensajeError, pushPudoLlegar, segundosDeEspera } from '../../api/client'
 import { useEspera } from '../../hooks/useEspera'
 import { USE_MOCKS } from '../../lib/env'
@@ -21,8 +22,6 @@ type CobroVentaModalProps = {
   cobroId?: number | null
   onClose: () => void
   onNuevaVenta?: () => void
-  /** Se llama una vez cuando el servidor confirma la venta liquidada y sin avance en taller. */
-  onLiquidada?: () => void
 }
 
 const BOTON =
@@ -34,7 +33,6 @@ export function CobroVentaModal({
   cobroId,
   onClose,
   onNuevaVenta,
-  onLiquidada,
 }: CobroVentaModalProps) {
   const [elegido, setElegido] = useState<number | null>(cobroId ?? null)
   const [ocupado, setOcupado] = useState(false)
@@ -44,7 +42,9 @@ export function CobroVentaModal({
   const espera = useEspera()
   const estadoPrevio = useRef<string | null>(null)
   const enCurso = useRef(false)
-  const avisadaLiquidada = useRef(false)
+  const intento = useClaveIntento()
+  const [impresion, setImpresion] = useState<DatosImpresionQr | null>(null)
+  const [preparando, setPreparando] = useState(false)
 
   const { dato: venta, error, refrescar } = useConsulta(
     String(ventaId),
@@ -68,13 +68,6 @@ export function CobroVentaModal({
     estadoPrevio.current = estado
   }, [estado])
 
-  const liquidadaSinAvance = estado === 'pagado' && venta?.status === 'paid' && venta.order_status === 'Pendiente'
-  useEffect(() => {
-    if (!liquidadaSinAvance || avisadaLiquidada.current) return
-    avisadaLiquidada.current = true
-    onLiquidada?.()
-  }, [liquidadaSinAvance, onLiquidada])
-
   const cobrar = async (metodo: 'qr' | 'push') => {
     if (!venta || enCurso.current) return
     enCurso.current = true
@@ -82,15 +75,18 @@ export function CobroVentaModal({
     setErrorAccion(null)
     setAviso(null)
     try {
-      // El servidor decide el monto (anticipo o saldo).
-      const res =
+      // Sin monto, el servidor cobra lo que falta (anticipo o saldo).
+      const hayVigente = cobro?.status === 'pending' && cobro.method === (metodo === 'qr' ? 'codi_qr' : 'codi_push')
+      const cuerpo: NuevoCobro =
         metodo === 'qr'
-          ? await solicitarQrCobroCodi(venta.folio)
-          : await solicitarCobroPushCodi(venta.folio, venta.customer.phone ?? '')
-      setElegido(res.paymentId)
+          ? { method: 'qr', force_new: hayVigente || undefined }
+          : { method: 'push', phone: venta.customer.phone ?? undefined, force_new: hayVigente || undefined }
+      const res = await crearCobro(venta.id, cuerpo, intento.obtener([venta.id, cuerpo]))
+      intento.soltar()
+      setElegido(res.payment.id)
       if (metodo === 'push') {
         setAviso({
-          texto: 'Solicitud aceptada. Si se había enviado una hace menos de un minuto, es la misma.',
+          texto: 'Notificación enviada al celular del cliente.',
           duda: false,
         })
       }
@@ -109,6 +105,19 @@ export function CobroVentaModal({
     } finally {
       enCurso.current = false
       setOcupado(false)
+    }
+  }
+
+  // El servidor entrega el QR vigente y los datos del ticket: se imprime exactamente eso.
+  const prepararImpresion = async (cobroId: number) => {
+    setPreparando(true)
+    setErrorAccion(null)
+    try {
+      setImpresion(await datosParaImprimirQr(cobroId))
+    } catch (err) {
+      setErrorAccion(mensajeError(err, 'No se pudo preparar el QR para imprimir.'))
+    } finally {
+      setPreparando(false)
     }
   }
 
@@ -201,6 +210,12 @@ export function CobroVentaModal({
                 Ese pago se rechazó y no cuenta para la venta. Genera un cobro nuevo.
               </p>
             )}
+            {estado === 'esperando' && cobro?.method === 'codi_qr' && cobro.qr_string && (
+              <button type="button" disabled={preparando} onClick={() => prepararImpresion(cobro.id)} className={`${BOTON} bg-surface-container-high text-on-surface`}>
+                <Icon name={preparando ? 'sync' : 'print'} className={`text-[18px] ${preparando ? 'animate-spin' : ''}`} />
+                Imprimir QR
+              </button>
+            )}
             {abierta && estado !== 'revision' && (
               <div className="flex w-full flex-col gap-2">
                 {estado !== 'esperando' && (
@@ -250,6 +265,15 @@ export function CobroVentaModal({
           )}
         </div>
       </div>
+      {impresion && (
+        <QrParaImprimir
+          qrString={impresion.qr_string}
+          nombre={impresion.items.length > 0 ? impresion.items.map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name)).join(', ') : `Pedido ${impresion.folio}`}
+          monto={impresion.amount}
+          nota={`Folio ${impresion.folio}`}
+          alTerminar={() => setImpresion(null)}
+        />
+      )}
     </Modal>
   )
 }

@@ -38,3 +38,16 @@ export function telefono10(valor: string | null | undefined): string | null {
   else if (digitos.length === 13 && digitos.startsWith('521')) digitos = digitos.slice(3)
   return digitos.length === 10 ? digitos : null
 }
+
+export function formatFecha(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const fecha = new Date(iso)
+  if (Number.isNaN(fecha.getTime())) return '—'
+  return fecha.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONA_MX })
+}
+
+export function formatFechaHora(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const hora = formatHora(iso)
+  return hora ? `${formatFecha(iso)}, ${hora}` : '—'
+}

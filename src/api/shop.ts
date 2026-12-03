@@ -1,4 +1,5 @@
 import { api } from './client'
+import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
 import {
   consultarPedidoDemo,
@@ -36,7 +37,13 @@ export async function cotizar(
     '/shop/quote',
     {
       // La tienda rechaza campos que no usa para cotizar.
-      items: items.map(({ product_id, custom, qty, extras }) => ({ product_id, custom, qty, extras })),
+      items: items.map(({ product_id, express, custom, qty, extras }) => ({
+        product_id,
+        express,
+        custom,
+        qty,
+        extras,
+      })),
       delivery_type: entrega,
     },
     tienda ? { credentials: 'omit' } : undefined,
@@ -63,7 +70,12 @@ export interface PedidoTiendaCreado {
 
 export async function crearPedidoTienda(body: NuevoPedidoTienda): Promise<PedidoTiendaCreado> {
   if (USE_MOCKS) return crearPedidoTiendaDemo(body)
-  return api.post<PedidoTiendaCreado>('/shop/orders', body)
+  const ambito = 'shop-order'
+  const res = await api.post<PedidoTiendaCreado>('/shop/orders', body, {
+    headers: cabeceraIdempotencia(claveReutilizable(ambito, body)),
+  })
+  liberarClave(ambito)
+  return res
 }
 
 export async function consultarPedidoTienda(token: string): Promise<PedidoTienda> {
@@ -74,5 +86,10 @@ export async function consultarPedidoTienda(token: string): Promise<PedidoTienda
 /** Solo procede cuando no hay un cobro vigente. */
 export async function reintentarPagoTienda(token: string, metodo: MetodoTienda): Promise<void> {
   if (USE_MOCKS) return reintentarPagoDemo(token, metodo)
-  await api.post(`/shop/orders/${encodeURIComponent(token)}/payments`, { pay_method: metodo })
+  const ambito = `shop-pay-${token}`
+  const cuerpo = { pay_method: metodo }
+  await api.post(`/shop/orders/${encodeURIComponent(token)}/payments`, cuerpo, {
+    headers: cabeceraIdempotencia(claveReutilizable(ambito, cuerpo)),
+  })
+  liberarClave(ambito)
 }

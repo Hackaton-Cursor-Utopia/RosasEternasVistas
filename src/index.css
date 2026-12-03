@@ -156,6 +156,90 @@
   }
 }
 
+/* QR imprimible: en pantalla es la vista previa; al imprimir solo sale esta hoja. */
+#print-qr-root {
+  display: none;
+}
+
+.hoja-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: #ffffff;
+  color: #000000;
+  text-align: center;
+  padding: 8px;
+}
+.hoja-qr__logo {
+  height: 40px;
+  width: auto;
+  object-fit: contain;
+}
+.hoja-qr__marca {
+  font-family: var(--font-headline);
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+.hoja-qr__nombre {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+}
+.hoja-qr__monto {
+  font-size: 22px;
+  font-weight: 800;
+  margin: 0;
+}
+.hoja-qr__qr {
+  width: 100%;
+  max-width: 320px;
+  min-width: 280px;
+  height: auto;
+}
+.hoja-qr__pie {
+  font-size: 11px;
+  margin: 0;
+}
+
+@media print {
+  body:has(#print-qr-root) #root {
+    display: none !important;
+  }
+  #print-qr-root {
+    display: block !important;
+  }
+  #print-qr-root .hoja-qr {
+    break-inside: avoid;
+    padding: 0;
+  }
+  #print-qr-root .hoja-qr[data-formato='ticket'] .hoja-qr__qr {
+    width: 74mm;
+    max-width: none;
+    min-width: 0;
+  }
+  #print-qr-root .hoja-qr[data-formato='media-hoja'] .hoja-qr__qr {
+    width: 100mm;
+    max-width: none;
+    min-width: 0;
+  }
+  #print-qr-root .hoja-qr[data-formato='media-hoja'] .hoja-qr__nombre {
+    font-size: 24px;
+  }
+  #print-qr-root .hoja-qr[data-formato='media-hoja'] .hoja-qr__monto {
+    font-size: 36px;
+  }
+  #print-qr-root .hoja-qr[data-formato='media-hoja'] .hoja-qr__logo {
+    height: 64px;
+  }
+  .hoja-qr,
+  .hoja-qr * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 /* Ventanas modales nativas: el desplazamiento no se pasa a la página de atrás. */
 dialog:modal {
   overscroll-behavior: contain;
@@ -192,5 +276,82 @@ dialog::backdrop {
   .animate-pulse,
   .soft-pulse {
     animation: none;
+  }
+}
+
+/* Tablas del panel: en pantallas angostas cada fila pasa a tarjeta con su etiqueta. */
+.tabla-resp-caja {
+  container-type: inline-size;
+  overflow-x: auto;
+}
+.tabla-resp {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tabla-resp th,
+.tabla-resp td {
+  padding: 10px 12px;
+  text-align: start;
+  vertical-align: top;
+}
+.tabla-resp thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--color-surface-container-high);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-on-surface-variant);
+}
+.tabla-resp tbody tr {
+  border-block-end: 1px solid var(--color-surface-variant);
+}
+.tabla-resp .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+@container (width < 640px) {
+  .tabla-resp,
+  .tabla-resp tbody,
+  .tabla-resp tr,
+  .tabla-resp th,
+  .tabla-resp td {
+    display: block;
+  }
+  .tabla-resp thead {
+    display: none;
+  }
+  .tabla-resp tbody tr {
+    margin-block-end: 12px;
+    border: 1px solid var(--color-surface-variant);
+    border-radius: 16px;
+    background: var(--color-surface-container-lowest);
+    overflow: hidden;
+  }
+  .tabla-resp td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 6px;
+  }
+  .tabla-resp td::before {
+    content: attr(data-etiqueta);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--color-on-surface-variant);
+    flex: none;
+  }
+  .tabla-resp td.num {
+    text-align: end;
+  }
+  .tabla-resp .celda-principal {
+    background: var(--color-surface-container-low);
+    padding-block: 10px;
+  }
+  .tabla-resp .celda-principal::before {
+    content: none;
   }
 }

@@ -5,11 +5,12 @@ import { SUCURSALES } from '../../lib/atelier'
 import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
 import { waUrl } from '../../lib/whatsapp'
 import { fetchProductos } from '../../api/products'
-import { crearVenta, marcarVentaLista, type NuevaVenta } from '../../api/sales'
+import { crearVenta, type NuevaVenta } from '../../api/sales'
 import { opcionesActivas, type ItemCatalogo } from '../../api/catalogos'
 import { isApiError, mensajeError } from '../../api/client'
 import { useCatalogos } from '../../hooks/useCatalogos'
 import { useCotizacion } from '../../hooks/useCotizacion'
+import { useClaveIntento } from '../../lib/idempotencia'
 import type { MetodoEntrega, ModalidadPago, Producto, RenglonVenta } from '../../types/models'
 
 const TAMANOS = [6, 12, 24, 50]
@@ -45,8 +46,6 @@ type VentaRegistrada = {
     telefono: string | null
   }
   mensaje: string
-  /** Ramo de vitrina que se recoge: al liquidarse queda "listo". */
-  listaAlPagar: boolean
 }
 
 export function VendedorExpress() {
@@ -132,6 +131,7 @@ export function VendedorExpress() {
 
   const tarjetaRef = useRef<HTMLDivElement>(null)
   const enCurso = useRef(false)
+  const intento = useClaveIntento()
 
   // Selección efectiva (la primera opción activa si no se ha elegido otra)
   const productoExistencia =
@@ -299,6 +299,8 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
             }
           : { type: 'pickup', branch_name: SUCURSALES[0].nombre },
       expected_total: cotizacion.total,
+      // Ramo de vitrina que se recoge: el servidor lo pasa a "Listo" al liquidarse.
+      immediate_delivery: esExistencia && entrega === 'recoger' ? true : undefined,
       notes: [notaInterna.trim(), fechaEntrega.trim() && `Entrega: ${fechaEntrega.trim()}`]
         .filter(Boolean)
         .join(' | '),
@@ -308,14 +310,14 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
     enCurso.current = true
     setEnviando(cobrar)
     try {
-      const res = await crearVenta(body)
+      const res = await crearVenta(body, intento.obtener(body))
+      intento.soltar()
       setVenta({
         id: res.sale.id,
         folio: res.sale.folio,
         cobroId: res.payment?.id ?? null,
         vista: vistaActual,
         mensaje: mensajeCobro(vistaActual, res.sale.folio),
-        listaAlPagar: esExistencia && entrega === 'recoger',
       })
       setAvisoVisible(true)
       setMostrarCobro(cobrar === 'qr')
@@ -331,17 +333,6 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
       enCurso.current = false
       setEnviando(null)
     }
-  }
-
-  const marcarListaTrasPago = () => {
-    if (!venta?.listaAlPagar) return
-    marcarVentaLista(venta.id).then(
-      () => window.dispatchEvent(new Event('pedidos-updated')),
-      (err: unknown) =>
-        setErrorVenta(
-          `El pago se recibió, pero no se marcó como lista: ${mensajeError(err, 'error del servidor')}`,
-        ),
-    )
   }
 
   const nuevaVenta = () => {
@@ -1314,7 +1305,6 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
           cobroId={venta.cobroId}
           onClose={() => setMostrarCobro(false)}
           onNuevaVenta={nuevaVenta}
-          onLiquidada={marcarListaTrasPago}
         />
       )}
     </div>

@@ -25,9 +25,6 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
         <p className="text-[11px] font-semibold text-neutral-600 uppercase tracking-widest mt-0.5">
           Atelier Floral • CDMX
         </p>
-        <p className="text-[10px] text-neutral-500 mt-0.5">
-          {ATELIER.razonSocial}
-        </p>
       </div>
 
       {/* Folio y Estatus */}

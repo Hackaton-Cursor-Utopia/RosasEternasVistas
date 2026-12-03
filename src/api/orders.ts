@@ -1,4 +1,5 @@
 import { api } from './client'
+import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
 import {
   obtenerPedidosLocales,
@@ -49,10 +50,14 @@ export async function liquidarSaldoPedidoApi(
     if (!local) throw new Error('Pedido no encontrado.')
     return local
   }
+  const ambito = `liquidar-${folio}`
+  const cuerpo = { metodo }
   const res = await api.post<{ ok: boolean; pedido: PedidoGuardado }>(
     `/pedidos/${encodeURIComponent(folio)}/liquidar`,
-    { metodo },
+    cuerpo,
+    { headers: cabeceraIdempotencia(claveReutilizable(ambito, cuerpo)) },
   )
+  liberarClave(ambito)
   window.dispatchEvent(new Event('pedidos-updated'))
   return res.pedido
 }
