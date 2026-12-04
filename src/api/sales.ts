@@ -4,9 +4,12 @@ import { USE_MOCKS } from '../lib/env'
 import {
   cancelarVentaDemo,
   consultarVentaDemo,
+  crearCobroDemo,
   crearVentaDemo,
-  resumenDemo,
 } from '../mocks/ventas.mock'
+import { listarVentas } from './historial'
+import { listarSaldos } from './clientes'
+import type { ListaVentas } from './historial'
 import type { ClienteVenta, Cobro, EntregaVenta, RenglonVenta, Venta } from '../types/models'
 
 export interface NuevaVenta {
@@ -48,7 +51,7 @@ export async function crearCobro(
   body: NuevoCobro,
   clave: string,
 ): Promise<{ sale: Venta; payment: Cobro }> {
-  if (USE_MOCKS) throw new Error('Esta acción no está disponible en el modo demostración.')
+  if (USE_MOCKS) return crearCobroDemo(ventaId, body)
   return api.post(`/sales/${ventaId}/payments`, body, { headers: cabeceraIdempotencia(clave) })
 }
 
@@ -71,21 +74,23 @@ export async function consultarVenta(id: number): Promise<Venta> {
   return api.get<Venta>(`/sales/${id}`)
 }
 
-export interface ResumenPanel {
-  ventas: { count: number; total: string; amount_paid: string }
+export interface DatosInicio {
+  /** Ventas de hoy (hora CDMX): el resumen lo calcula el servidor sobre todo el día. */
+  hoy: ListaVentas['summary']
+  /** Las 5 ventas más recientes, de cualquier día. */
+  ultimas: Venta[]
+  /** Total por cobrar a clientes con saldo, según el servidor. */
   porCobrar: { customers: number; balance: string }
 }
 
-/** Totales calculados por el servidor para el panel. */
-export async function resumenPanel(): Promise<ResumenPanel> {
-  if (USE_MOCKS) return resumenDemo()
-  const [ventas, saldos] = await Promise.all([
-    api.get<{ summary: ResumenPanel['ventas'] }>('/sales', { query: { limit: 1 } }),
-    api.get<{ summary: ResumenPanel['porCobrar'] }>('/customers/balances', {
-      query: { status: 'pending' },
-    }),
+/** Todo lo que muestra la pantalla de Inicio: `GET /api/sales?period=today`, `GET /api/sales?limit=5` y `GET /api/customers/balances`. */
+export async function cargarInicio(): Promise<DatosInicio> {
+  const [hoy, ultimas, saldos] = await Promise.all([
+    listarVentas({ period: 'today' }, 0, 1),
+    listarVentas({}, 0, 5),
+    listarSaldos('pending', ''),
   ])
-  return { ventas: ventas.summary, porCobrar: saldos.summary }
+  return { hoy: hoy.summary, ultimas: ultimas.items, porCobrar: saldos.summary }
 }
 
 export interface DatosImpresionQr {

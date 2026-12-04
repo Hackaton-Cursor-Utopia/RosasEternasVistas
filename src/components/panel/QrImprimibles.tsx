@@ -6,6 +6,7 @@ import { fetchProductos } from '../../api/products'
 import { crearQrImprimible, desactivarQrImprimible, listarQrImprimibles, type QrImprimible } from '../../api/qrImprimible'
 import { mensajeError } from '../../api/client'
 import { useConsulta } from '../../hooks/useConsulta'
+import { USE_MOCKS } from '../../lib/env'
 import { useClaveIntento } from '../../lib/idempotencia'
 import { formatMxnExact } from '../../lib/format'
 import type { Producto } from '../../types/models'
@@ -68,6 +69,12 @@ export function QrImprimibles() {
           El QR no vence y cobra el precio actual del arreglo. Cada pago crea una venta nueva.
         </p>
       </header>
+
+      {USE_MOCKS && (
+        <p role="note" className="rounded-xl border border-tertiary/40 bg-tertiary-fixed/30 p-3 text-[12px] font-semibold text-tertiary">
+          Modo demostración: estos QR son de ejemplo y no cobran. Sirven para probar la pantalla y la impresión.
+        </p>
+      )}
 
       <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12px] font-semibold text-amber-900">
         Antes de imprimir en cantidad, prueba pagar el mismo QR dos veces con $0.01: falta confirmar que un QR admite varios pagos.
@@ -133,7 +140,7 @@ export function QrImprimibles() {
           qrString={imprimiendo.qr_string}
           nombre={imprimiendo.product_name}
           monto={imprimiendo.amount}
-          nota="Sin vencimiento"
+          nota={USE_MOCKS ? 'DEMOSTRACIÓN: este QR no cobra' : 'Sin vencimiento'}
           alTerminar={() => setImprimiendo(null)}
         />
       )}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useId, useRef } from 'react'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
+import { Cargando, ErrorBloque, Vacio } from '../ui/Estados'
 import { CobroVentaModal } from './CobroVentaModal'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
@@ -226,23 +227,26 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
       </div>
 
       {errorLista && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-error-container p-4 text-[12px] font-semibold text-on-error-container">
-          <span>{errorLista}</span>
-          <button type="button" onClick={() => recargarPedidos()} className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-on-primary">
-            Reintentar
-          </button>
-        </div>
+        <ErrorBloque mensaje={errorLista} onReintentar={() => recargarPedidos()} />
       )}
 
       {/* Cuadrícula de Tarjetas de Pedidos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {pedidosFiltrados.length === 0 ? (
-          <div className="md:col-span-2 rounded-2xl bg-surface-container-low p-8 text-center text-[13px] text-on-surface-variant">
-            {pedidos === null
-              ? errorLista
-                ? 'Sin datos del servidor.'
-                : 'Cargando pedidos...'
-              : `No hay pedidos en la categoría "${FILTROS.find((f) => f.id === filtro)?.label}" en este momento.`}
+          <div className="md:col-span-2">
+            {pedidos === null ? (
+              errorLista ? null : <Cargando texto="Cargando pedidos..." />
+            ) : (
+              <Vacio
+                icono="menu_book"
+                titulo={pedidos.length === 0 ? 'Todavía no hay pedidos' : 'No hay pedidos en esta categoría'}
+                texto={
+                  pedidos.length === 0
+                    ? 'Cuando registres una venta, aparecerá aquí con su estado y su saldo.'
+                    : `Nada en "${FILTROS.find((f) => f.id === filtro)?.label}" por ahora. Prueba con otra categoría.`
+                }
+              />
+            )}
           </div>
         ) : (
           pedidosFiltrados.map((pedido) => {

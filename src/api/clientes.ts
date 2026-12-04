@@ -1,8 +1,7 @@
 import { api } from './client'
 import { USE_MOCKS } from '../lib/env'
+import { buscarClientesDemo, detalleClienteDemo, listarSaldosDemo } from '../mocks/panel.mock'
 import type { Cobro, Venta } from '../types/models'
-
-const SIN_DEMO = 'Esta pantalla necesita el servidor: no está disponible en el modo demostración.'
 
 export interface ClienteBasico {
   id: number
@@ -30,7 +29,7 @@ export interface ListaSaldos {
 }
 
 export async function listarSaldos(status: 'pending' | 'settled', q: string): Promise<ListaSaldos> {
-  if (USE_MOCKS) throw new Error(SIN_DEMO)
+  if (USE_MOCKS) return listarSaldosDemo(status, q)
   return api.get<ListaSaldos>('/customers/balances', { query: { status, q: q.trim() || undefined } })
 }
 
@@ -42,13 +41,13 @@ export interface DetalleCliente {
 }
 
 export async function detalleCliente(id: number): Promise<DetalleCliente> {
-  if (USE_MOCKS) throw new Error(SIN_DEMO)
+  if (USE_MOCKS) return detalleClienteDemo(id)
   return api.get<DetalleCliente>(`/customers/${id}`)
 }
 
 /** Autocompletar por nombre o teléfono. */
 export async function buscarClientes(texto: string): Promise<ClienteBasico[]> {
-  if (USE_MOCKS) return []
+  if (USE_MOCKS) return buscarClientesDemo(texto)
   // El servidor busca `q` en nombre o teléfono (también con espacios o guiones).
   const res = await api.get<{ items: ClienteBasico[] }>('/customers', { query: { q: texto.trim(), limit: 5 } })
   return res.items

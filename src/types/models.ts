@@ -37,6 +37,12 @@ export interface Producto {
   ivaIncluido: boolean
   creadoEn: string
   actualizadoEn: string
+  /** Etiqueta de temporada del servidor (`is_seasonal`). */
+  esTemporada?: boolean
+  /** Desglose que calcula el servidor (texto con 2 decimales): precio sin IVA, IVA y precio final. */
+  precioSinIva?: string
+  ivaMonto?: string
+  precioFinal?: string
   /** Solo en ramos diseñados en el Taller: lo que se manda al servidor para cobrarlo. */
   personalizacion?: Personalizacion
 }
@@ -146,7 +152,9 @@ export interface TarjetaCobro {
 export interface CrearProductoRequest {
   nombre: string
   descripcion?: string
-  precioUnitario: number
+  /** Precio sin IVA en texto ("301.72"); el servidor calcula el IVA y el precio final. */
+  precioSinIva: string
+  esTemporada?: boolean
   piezas: number
   ocasion: string
   coleccion?: string

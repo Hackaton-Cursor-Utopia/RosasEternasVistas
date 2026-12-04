@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { Cargando, ErrorBloque } from '../ui/Estados'
 import { formatMxn } from '../../lib/format'
 import {
   fetchCatalogos,
@@ -305,16 +306,7 @@ export function CatalogoDescriptivoManager() {
           </div>
 
           {!datos ? (
-            <div className="rounded-2xl border border-dashed border-surface-variant/80 bg-surface-container-lowest p-8 text-center text-[13px] text-on-surface-variant">
-              <p className="font-bold text-on-surface">
-                {error ? 'No se pudo cargar el catálogo.' : 'Cargando catálogo...'}
-              </p>
-              {error && (
-                <button type="button" onClick={recargar} className="mt-3 rounded-xl bg-primary px-4 py-2 text-[12px] font-bold text-on-primary">
-                  Reintentar
-                </button>
-              )}
-            </div>
+            error ? <ErrorBloque mensaje={error} onReintentar={recargar} /> : <Cargando texto="Cargando catálogo..." />
           ) : itemsActuales.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-surface-variant/80 bg-surface-container-lowest p-8 text-center text-on-surface-variant">
               <Icon name="inventory_2" className="text-[32px] mx-auto text-on-surface-variant/60 mb-2" />

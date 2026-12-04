@@ -12,7 +12,8 @@ import {
   liquidarSaldoPedido,
   obtenerPedidosLocales,
 } from '../lib/ordersStorage'
-import type { NuevaVenta, ResumenPanel, VentaCreada } from '../api/sales'
+import { diaCdmx, semillaVentas, type VentaDemo } from './semilla.mock'
+import type { NuevaVenta, NuevoCobro, VentaCreada } from '../api/sales'
 import type { MetodoTienda, NuevoPedidoTienda, PedidoTiendaCreado } from '../api/shop'
 import type { CobroSolicitado } from '../api/payments'
 import type {
@@ -24,21 +25,45 @@ import type {
   Venta,
 } from '../types/models'
 
-const CLAVE = 'de-demo-ventas'
+// v2: ahora trae ventas de ejemplo. Las de ejemplo se regeneran cada día para que "hoy" siempre tenga datos.
+const CLAVE = 'de-demo-ventas-v2'
 const MINUTOS_VIGENCIA = 15
 
-type VentaDemo = { token: string; venta: Venta; items: PedidoTienda['items'] }
+type Almacen = { dia: string; lista: VentaDemo[] }
+
+const esSemilla = (r: VentaDemo) => r.token.startsWith('semilla-')
 
 function leer(): VentaDemo[] {
+  const hoy = diaCdmx(Date.now())
+  let guardado: Almacen | null = null
   try {
-    return JSON.parse(localStorage.getItem(CLAVE) ?? '[]') as VentaDemo[]
+    guardado = JSON.parse(localStorage.getItem(CLAVE) ?? 'null') as Almacen | null
   } catch {
-    return []
+    guardado = null
   }
+  if (guardado && guardado.dia === hoy && Array.isArray(guardado.lista)) return guardado.lista
+  // Día nuevo (o primera vez): ejemplos frescos más lo que se vendió en la demostración.
+  const propias = guardado && Array.isArray(guardado.lista) ? guardado.lista.filter((r) => !esSemilla(r)) : []
+  const lista = [...propias, ...semillaVentas()]
+  guardar(lista)
+  return lista
 }
 
 function guardar(lista: VentaDemo[]): void {
-  localStorage.setItem(CLAVE, JSON.stringify(lista))
+  try {
+    localStorage.setItem(CLAVE, JSON.stringify({ dia: diaCdmx(Date.now()), lista } satisfies Almacen))
+  } catch {
+    // sin espacio o sin almacenamiento: la demostración sigue con lo que hay en memoria
+  }
+}
+
+/** Todas las ventas de demostración, la más reciente primero. */
+export function leerVentasDemo(): VentaDemo[] {
+  return leer().toSorted((a, b) => (b.venta.created_at ?? '').localeCompare(a.venta.created_at ?? ''))
+}
+
+export function guardarVentasDemo(lista: VentaDemo[]): void {
+  guardar(lista)
 }
 
 const dinero = (n: number) => n.toFixed(2)
@@ -121,11 +146,24 @@ function registrar(
     amount_paid: dinero(0),
     balance: cotizacion.total,
     customer: {
-      id: 0,
+      // Un cliente con teléfono conserva el mismo id en la demostración para juntar sus compras.
+      id: body.customer ? 100_000 + (Number(body.customer.phone.replace(/\D/g, '').slice(-6)) || 1) : 0,
       name: body.customer?.name ?? 'Cliente de mostrador',
       phone: body.customer?.phone ?? null,
       walk_in: !body.customer,
     },
+    channel: 'channel' in body ? body.channel : 'shop',
+    created_at: new Date(id).toISOString(),
+    items_summary: cotizacion.items.map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name)).join(', '),
+    items: cotizacion.items.map((i, n) => ({
+      id: id * 10 + n,
+      product_id: null,
+      name: i.name,
+      qty: i.qty,
+      unit_price: i.unit_price,
+      line_total: i.line_total,
+      description: null,
+    })),
     payments: metodo ? [nuevoCobro(metodo, monto, anticipo)] : [],
   }
   const registro: VentaDemo = {
@@ -244,14 +282,43 @@ export function simularPagoDemo(folio: string): void {
   const registro = lista.find((r) => r.venta.folio === folio.toUpperCase())
   if (registro) {
     const { venta } = registro
+    const ahora = new Date().toISOString()
     venta.status = 'paid'
     venta.payment_status = 'paid'
     venta.amount_paid = venta.total
     venta.balance = dinero(0)
-    venta.payments = venta.payments.map((p) => ({ ...p, status: 'paid', counted: true }))
+    venta.settled_at = ahora
+    // Solo se pagan los cobros que seguían pendientes; los vencidos o cancelados se quedan como estaban.
+    venta.payments = venta.payments.map((p) =>
+      p.status === 'pending' ? { ...p, status: 'paid', counted: true, paid_at: ahora, amount_received: p.amount } : p,
+    )
     guardar(lista)
   }
   liquidarSaldoPedido(folio)
+}
+
+/** "Cobrar saldo" o "Cobrar otro monto" de un cliente: deja un cobro pendiente sin QR (no hay dinero en la demostración). */
+export function crearCobroDemo(ventaId: number, body: NuevoCobro): { sale: Venta; payment: Cobro } {
+  const lista = leer()
+  const registro = lista.find((r) => r.venta.id === ventaId)
+  if (!registro) throw new Error('Venta de demostración no encontrada.')
+  const { venta } = registro
+  const saldo = Number(venta.balance)
+  const monto = body.amount ? Number(body.amount) : saldo
+  if (!(saldo > 0)) throw new Error('Esta venta ya no tiene saldo por cobrar.')
+  if (!(monto > 0) || monto > saldo) throw new Error(`El monto no puede pasar de lo que falta (${dinero(saldo)}).`)
+  const cobro: Cobro = {
+    ...nuevoCobro(body.method, dinero(monto), false),
+    id: Date.now(),
+    kind: 'balance',
+    push_phone_masked: body.method === 'push' ? `******${(body.phone ?? venta.customer.phone ?? '0000').slice(-4)}` : null,
+  }
+  venta.payments = [
+    ...venta.payments.map((p) => (p.status === 'pending' ? { ...p, status: 'cancelled' as const } : p)),
+    cobro,
+  ]
+  guardar(lista)
+  return { sale: venta, payment: cobro }
 }
 
 export function cancelarVentaDemo(id: number): void {
@@ -264,20 +331,4 @@ export function cancelarVentaDemo(id: number): void {
   }
   const local = obtenerPedidosLocales().find((p) => Number(p.id) === id)
   if (local) actualizarPedidoLocal(local.folio, { activo: false })
-}
-
-export function resumenDemo(): ResumenPanel {
-  const pedidos = obtenerPedidosLocales().filter((p) => p.activo !== false)
-  const conSaldo = pedidos.filter((p) => p.saldoRestante > 0)
-  return {
-    ventas: {
-      count: pedidos.length,
-      total: dinero(pedidos.reduce((s, p) => s + p.total, 0)),
-      amount_paid: dinero(pedidos.reduce((s, p) => s + p.pagadoHoy, 0)),
-    },
-    porCobrar: {
-      customers: conSaldo.length,
-      balance: dinero(conSaldo.reduce((s, p) => s + p.saldoRestante, 0)),
-    },
-  }
 }

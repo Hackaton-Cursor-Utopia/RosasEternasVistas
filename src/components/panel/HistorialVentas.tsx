@@ -6,6 +6,7 @@ import { exportarCsv, listarVentas, type FiltrosHistorial, type ListaVentas } fr
 import { consultarVenta } from '../../api/sales'
 import { mensajeError } from '../../api/client'
 import { useConsulta } from '../../hooks/useConsulta'
+import { textoEstatus } from '../../lib/estatusVenta'
 import { formatFechaHora, formatMxnExact } from '../../lib/format'
 import type { CanalVenta, Venta } from '../../types/models'
 
@@ -32,20 +33,8 @@ const CANALES: Array<[CanalVenta | '', string]> = [
   ['printed_qr', 'QR impreso'],
 ]
 
-const TEXTO_ESTATUS: Record<string, string> = {
-  pending: 'Pendiente',
-  paid: 'Pagada',
-  expired: 'Vencida',
-  cancelled: 'Cancelada',
-}
 const TEXTO_CANAL = Object.fromEntries(CANALES.filter(([id]) => id)) as Record<string, string>
 const TEXTO_COBRO: Record<string, string> = { codi_qr: 'CoDi (QR)', codi_push: 'CoDi (notificación)', printed_qr: 'QR impreso', manual: 'Manual' }
-
-function textoEstatus(v: Venta): string {
-  if (v.payment_status === 'revisar') return 'En revisión'
-  if (v.status === 'pending' && v.payment_status === 'partial') return 'Con anticipo'
-  return TEXTO_ESTATUS[v.status] ?? v.status
-}
 
 export function HistorialVentas() {
   const [periodo, setPeriodo] = useState<Periodo>('today')

@@ -1,5 +1,6 @@
 import { api, ApiError, NetworkError } from './client'
 import { USE_MOCKS } from '../lib/env'
+import { listarVentasDemo } from '../mocks/panel.mock'
 import type { CanalVenta, EstadoVenta, Venta } from '../types/models'
 
 export interface FiltrosHistorial {
@@ -28,13 +29,13 @@ function consulta(f: FiltrosHistorial) {
 }
 
 export async function listarVentas(f: FiltrosHistorial, offset = 0, limit = 25): Promise<ListaVentas> {
-  if (USE_MOCKS) throw new Error('El historial necesita el servidor: no está disponible en el modo demostración.')
+  if (USE_MOCKS) return listarVentasDemo(f, offset, limit)
   return api.get<ListaVentas>('/sales', { query: { ...consulta(f), limit, offset } })
 }
 
 /** Descarga el CSV con los mismos filtros de la lista. `payment`: una fila por pago recibido. */
 export async function exportarCsv(f: FiltrosHistorial, por: 'payment' | 'sale'): Promise<void> {
-  if (USE_MOCKS) throw new Error('La exportación necesita el servidor.')
+  if (USE_MOCKS) throw new Error('Exportar el CSV necesita el servidor: en la demostración no hay archivo que descargar.')
   const url = new URL('/api/sales/export.csv', window.location.origin)
   for (const [k, v] of Object.entries({ ...consulta(f), by: por })) {
     if (v) url.searchParams.set(k, String(v))

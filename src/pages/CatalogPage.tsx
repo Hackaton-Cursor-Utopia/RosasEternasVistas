@@ -172,7 +172,7 @@ export function CatalogPage() {
 
         {/* Estado de Carga con Skeletons Shimmer */}
         {loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div role="status" aria-label="Cargando el catálogo" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
@@ -191,7 +191,7 @@ export function CatalogPage() {
 
         {/* Error de Conexión */}
         {error && (
-          <div className="rounded-2xl bg-error-container p-6 text-on-error-container text-center">
+          <div role="alert" className="rounded-2xl bg-error-container p-6 text-on-error-container text-center">
             <p className="font-bold text-base">No pudimos mostrar el catálogo</p>
             <p className="mt-1 text-sm">{error}</p>
             <button

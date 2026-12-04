@@ -1,5 +1,6 @@
 import { api } from './client'
 import { USE_MOCKS } from '../lib/env'
+import { crearQrDemo, desactivarQrDemo, listarQrDemo } from '../mocks/panel.mock'
 import { cabeceraIdempotencia } from '../lib/idempotencia'
 
 export interface QrImprimible {
@@ -13,16 +14,14 @@ export interface QrImprimible {
   is_active: boolean
 }
 
-const SIN_DEMO = 'El QR imprimible necesita el servidor: no está disponible en el modo demostración.'
-
 export async function listarQrImprimibles(): Promise<QrImprimible[]> {
-  if (USE_MOCKS) throw new Error(SIN_DEMO)
+  if (USE_MOCKS) return listarQrDemo()
   const res = await api.get<{ items: QrImprimible[] }>('/printable-qrs', { query: { active: 1 } })
   return res.items
 }
 
 export async function crearQrImprimible(productId: number, clave: string, forceNew = false): Promise<QrImprimible> {
-  if (USE_MOCKS) throw new Error(SIN_DEMO)
+  if (USE_MOCKS) return crearQrDemo(productId, forceNew)
   return api.post<QrImprimible>(
     '/printable-qrs',
     { product_id: productId, force_new: forceNew || undefined },
@@ -31,6 +30,6 @@ export async function crearQrImprimible(productId: number, clave: string, forceN
 }
 
 export async function desactivarQrImprimible(id: number): Promise<void> {
-  if (USE_MOCKS) throw new Error(SIN_DEMO)
+  if (USE_MOCKS) return desactivarQrDemo(id)
   await api.post(`/printable-qrs/${id}/deactivate`)
 }

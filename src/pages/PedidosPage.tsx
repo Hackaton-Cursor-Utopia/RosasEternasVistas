@@ -131,7 +131,7 @@ export function PedidosPage() {
 
                 <form onSubmit={handleVerificarTelefono} className="mt-6 flex flex-col gap-4">
                   {errorVerificacionTelefono && (
-                    <div className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                    <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
                       {errorVerificacionTelefono}
                     </div>
                   )}
@@ -205,7 +205,7 @@ export function PedidosPage() {
                 </div>
 
                 {errorBusqueda && (
-                  <div className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                  <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
                     {errorBusqueda}
                   </div>
                 )}
@@ -347,7 +347,7 @@ function DetallePedido({ token, local, onCerrar }: DetallePedidoProps) {
   if (!pedido) {
     return (
       <div className="rounded-3xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
-        <p className="text-[13px] text-on-surface-variant">{error ?? 'Consultando tu pedido...'}</p>
+        <p role={error ? 'alert' : 'status'} className="text-[13px] text-on-surface-variant">{error ?? 'Consultando tu pedido...'}</p>
         <div className="mt-4 flex justify-center gap-3">
           {error && (
             <button type="button" onClick={refrescar} className="rounded-xl bg-primary px-4 py-2 text-[12px] font-bold text-on-primary">

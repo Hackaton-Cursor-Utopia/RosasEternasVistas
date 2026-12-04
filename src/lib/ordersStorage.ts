@@ -2,7 +2,8 @@ import type { MetodoEntrega, ModalidadPago } from '../types/models'
 import { formatMxn, formatMxnExact, ZONA_MX } from './format'
 import { PEDIDOS_MOCK } from '../mocks/sales.mock'
 
-const STORAGE_KEY = 'de-pedidos-dispositivo'
+// v2: la demostración ahora trae pedidos de ejemplo.
+const STORAGE_KEY = 'de-pedidos-dispositivo-v2'
 
 export type EstadoPago = 'pendiente' | 'verificando' | 'pagado' | 'rechazado'
 
@@ -59,7 +60,7 @@ function getInitialOrders(): PedidoGuardado[] {
       clienteTelefono: m.clienteTelefono,
       productoNombre: m.descripcion,
       productoPiezas: 12,
-      entrega: m.entregaEtiqueta.toLowerCase().includes('roma') || m.entregaEtiqueta.toLowerCase().includes('camioneta') ? 'envio' : 'recoger',
+      entrega: /env[ií]o/i.test(m.entregaEtiqueta) || m.entregaEtiqueta.toLowerCase().includes('roma') || m.entregaEtiqueta.toLowerCase().includes('camioneta') ? 'envio' : 'recoger',
       direccion: m.entregaEtiqueta,
       sucursalNombre: 'Atelier Roma Norte',
       modalidad: m.saldoPendiente > 0 ? 'anticipo' : 'completo',

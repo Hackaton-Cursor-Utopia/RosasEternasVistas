@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BottomNav } from '../components/layout/BottomNav'
 import { WhatsAppFab } from '../components/layout/WhatsAppFab'
+import { Inicio } from '../components/panel/Inicio'
 import { AdminDashboard } from '../components/panel/AdminDashboard'
 import { AgregarProductoForm } from '../components/panel/AgregarProductoForm'
 import { CatalogoDescriptivoManager } from '../components/panel/CatalogoDescriptivoManager'
@@ -15,8 +16,8 @@ import { ATELIER } from '../lib/atelier'
 import { ZONA_MX } from '../lib/format'
 
 type ModoPanel = 'vender' | 'administrar'
-type SubTabAdmin = 'dashboard' | 'pedidos' | 'historial' | 'clientes' | 'agregar' | 'qr' | 'materiales'
-type SubTabVendedor = 'nueva' | 'rapida' | 'pedidos' | 'clientes' | 'historial'
+type SubTabAdmin = 'dashboard' | 'pedidos' | 'historial' | 'clientes' | 'inventario' | 'agregar' | 'qr' | 'materiales'
+type SubTabVendedor = 'inicio' | 'nueva' | 'rapida' | 'pedidos' | 'clientes' | 'historial'
 
 function Chip({ activo, onClick, icono, texto }: { activo: boolean; onClick: () => void; icono: string; texto: string }) {
   return (
@@ -37,7 +38,7 @@ function Chip({ activo, onClick, icono, texto }: { activo: boolean; onClick: () 
 export function PanelPage() {
   const [modo, setModo] = useState<ModoPanel>('vender')
   const [tabAdmin, setTabAdmin] = useState<SubTabAdmin>('dashboard')
-  const [tabVendedor, setTabVendedor] = useState<SubTabVendedor>('nueva')
+  const [tabVendedor, setTabVendedor] = useState<SubTabVendedor>('inicio')
 
   const [fechaHoy] = useState(
     () =>
@@ -140,6 +141,7 @@ export function PanelPage() {
         {/* Subtabs Contextuales */}
         {modo === 'vender' ? (
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <Chip activo={tabVendedor === 'inicio'} onClick={() => setTabVendedor('inicio')} icono="home" texto="Inicio" />
             <Chip activo={tabVendedor === 'nueva'} onClick={() => setTabVendedor('nueva')} icono="add_shopping_cart" texto="Nueva Venta" />
             <Chip activo={tabVendedor === 'rapida'} onClick={() => setTabVendedor('rapida')} icono="flash_on" texto="Toma Rápida" />
             <Chip activo={tabVendedor === 'pedidos'} onClick={() => setTabVendedor('pedidos')} icono="menu_book" texto="Libro Pedidos" />
@@ -163,7 +165,8 @@ export function PanelPage() {
             <Chip activo={tabAdmin === 'pedidos'} onClick={() => setTabAdmin('pedidos')} icono="menu_book" texto="Libro de Pedidos" />
             <Chip activo={tabAdmin === 'historial'} onClick={() => setTabAdmin('historial')} icono="receipt_long" texto="Historial de Ventas" />
             <Chip activo={tabAdmin === 'clientes'} onClick={() => setTabAdmin('clientes')} icono="group" texto="Clientes y Saldos" />
-            <Chip activo={tabAdmin === 'agregar'} onClick={() => setTabAdmin('agregar')} icono="add" texto="Ramos en Catálogo" />
+            <Chip activo={tabAdmin === 'inventario'} onClick={() => setTabAdmin('inventario')} icono="inventory_2" texto="Inventario" />
+            <Chip activo={tabAdmin === 'agregar'} onClick={() => setTabAdmin('agregar')} icono="add" texto="Agregar arreglo" />
             <Chip activo={tabAdmin === 'qr'} onClick={() => setTabAdmin('qr')} icono="qr_code_2" texto="QR Imprimible" />
             <Chip activo={tabAdmin === 'materiales'} onClick={() => setTabAdmin('materiales')} icono="palette" texto="Colores, Papeles & Extras" />
           </div>
@@ -171,7 +174,9 @@ export function PanelPage() {
 
         {/* Renderizado Dinámico */}
         {modo === 'vender' ? (
-          tabVendedor === 'nueva' ? (
+          tabVendedor === 'inicio' ? (
+            <Inicio onNuevaVenta={() => setTabVendedor('nueva')} onVerHistorial={() => setTabVendedor('historial')} onVerSaldos={() => setTabVendedor('clientes')} />
+          ) : tabVendedor === 'nueva' ? (
             <PuntoDeVenta />
           ) : tabVendedor === 'rapida' ? (
             <VendedorExpress />
@@ -183,7 +188,16 @@ export function PanelPage() {
             <LibroPedidos />
           )
         ) : tabAdmin === 'dashboard' ? (
-          <AdminDashboard onVerPedidos={() => setTabAdmin('pedidos')} onAgregarRamo={() => setTabAdmin('agregar')} />
+          <AdminDashboard
+            onNuevaVenta={() => {
+              setModo('vender')
+              setTabVendedor('nueva')
+            }}
+            onVerPedidos={() => setTabAdmin('pedidos')}
+            onVerHistorial={() => setTabAdmin('historial')}
+            onVerSaldos={() => setTabAdmin('clientes')}
+            onAgregarRamo={() => setTabAdmin('agregar')}
+          />
         ) : tabAdmin === 'pedidos' ? (
           <LibroPedidos />
         ) : tabAdmin === 'historial' ? (
@@ -195,7 +209,11 @@ export function PanelPage() {
         ) : tabAdmin === 'materiales' ? (
           <CatalogoDescriptivoManager />
         ) : (
-          <AgregarProductoForm onCancel={() => setTabAdmin('dashboard')} />
+          <AgregarProductoForm
+            vista={tabAdmin === 'agregar' ? 'alta' : 'inventario'}
+            onVista={(v) => setTabAdmin(v === 'alta' ? 'agregar' : 'inventario')}
+            onCancel={() => setTabAdmin('dashboard')}
+          />
         )}
       </main>
 

@@ -88,7 +88,7 @@ ${ramosFavoritos
 
         {/* Estado Vacío o Cuadrícula */}
         {loading ? (
-          <p className="text-center text-[13px] text-on-surface-variant">Cargando tus favoritos...</p>
+          <p role="status" className="text-center text-[13px] text-on-surface-variant">Cargando tus favoritos...</p>
         ) : error ? null : ramosFavoritos.length === 0 ? (
           <div className="mx-auto max-w-md w-full rounded-2xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-secondary-container/30 text-primary">

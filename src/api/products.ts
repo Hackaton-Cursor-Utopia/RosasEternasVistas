@@ -1,9 +1,11 @@
-import { api } from './client'
+import { api, ApiError, EVENTO_SIN_SESION, NetworkError } from './client'
 import { USE_MOCKS } from '../lib/env'
 import { PRODUCTOS_MOCK } from '../mocks/products.mock'
+import { vistaPreviaIva } from '../lib/iva'
 import type { CrearProductoRequest, EstadoCatalogo, ListaRespuesta, Producto } from '../types/models'
 
-const STORAGE_KEY_PRODUCTOS = 'de-catalogo-productos'
+// v2: la lista de demostración ya trae los 9 arreglos de ejemplo (la v1 quedó vacía en algunos equipos).
+const STORAGE_KEY_PRODUCTOS = 'de-catalogo-productos-v2'
 
 export function obtenerProductosMemoria(): Producto[] {
   if (typeof window === 'undefined') return [...PRODUCTOS_MOCK]
@@ -93,6 +95,10 @@ function asProducto(raw: Record<string, unknown>): Producto {
     ivaIncluido: Boolean(raw.ivaIncluido ?? raw.iva_incluido ?? true),
     creadoEn: String(raw.creadoEn ?? raw.created_at ?? ''),
     actualizadoEn: String(raw.actualizadoEn ?? raw.updated_at ?? ''),
+    esTemporada: Boolean(raw.is_seasonal ?? raw.esTemporada ?? false),
+    precioSinIva: typeof raw.price_net === 'string' ? raw.price_net : undefined,
+    ivaMonto: typeof raw.tax_amount === 'string' ? raw.tax_amount : undefined,
+    precioFinal: typeof raw.price_final === 'string' ? raw.price_final : undefined,
   }
 }
 
@@ -113,6 +119,9 @@ export async function fetchProductos(): Promise<Producto[]> {
 export async function createProducto(body: CrearProductoRequest): Promise<Producto> {
   if (USE_MOCKS) {
     const isAgotado = body.estado === 'agotado' || body.stock === 0
+    // En demostración este desglose lo hace el navegador imitando al servidor.
+    const desglose = vistaPreviaIva(body.precioSinIva)
+    if (!desglose) throw new Error('Escribe el precio sin IVA con hasta 2 decimales.')
     const nuevo: Producto = {
       id: String(Date.now()),
       sku: `DE-${Date.now()}`,
@@ -127,12 +136,16 @@ export async function createProducto(body: CrearProductoRequest): Promise<Produc
       image_url: body.image_url,
       estado: isAgotado ? 'agotado' : (body.estado ?? 'activo'),
       badge: isAgotado ? 'Agotado' : undefined,
-      precioUnitario: body.precioUnitario,
-      montoAnticipo: body.precioUnitario,
-      tasaIva: 0.16,
+      precioUnitario: Number(desglose.total),
+      montoAnticipo: Number((Number(desglose.total) / 2).toFixed(2)),
+      tasaIva: desglose.tasaPorcentaje / 100,
       ivaIncluido: true,
       creadoEn: new Date().toISOString(),
       actualizadoEn: new Date().toISOString(),
+      esTemporada: Boolean(body.esTemporada),
+      precioSinIva: desglose.neto,
+      ivaMonto: desglose.iva,
+      precioFinal: desglose.total,
     }
     const lista = obtenerProductosMemoria()
     lista.unshift(nuevo)
@@ -140,17 +153,91 @@ export async function createProducto(body: CrearProductoRequest): Promise<Produc
     return nuevo
   }
 
-  const payload = await api.post<Record<string, unknown>>('/products', body)
+  // El servidor calcula el IVA y el precio final a partir del precio sin IVA.
+  const payload = await api.post<Record<string, unknown>>('/products', {
+    nombre: body.nombre,
+    descripcion: body.descripcion,
+    price_net: body.precioSinIva,
+    piezas: body.piezas,
+    ocasion: body.ocasion,
+    coleccion: body.coleccion,
+    image_url: body.image_url,
+    is_seasonal: body.esTemporada ?? false,
+    estado: body.estado,
+    stock: body.stock,
+  })
   window.dispatchEvent(new Event('catalogo-updated'))
   return asProducto(payload)
 }
 
-export async function uploadProductoImagen(file: File): Promise<string> {
-  if (USE_MOCKS) {
-    return URL.createObjectURL(file)
-  }
-  const form = new FormData()
-  form.append('imagen', file)
-  const payload = await api.post<{ url: string }>('/uploads/image', form)
-  return payload.url
+/** Avance de la subida: 0 a 100, o null mientras el navegador aún no lo sabe. */
+export type AlProgreso = (porcentaje: number | null) => void
+
+/**
+ * Sube la foto a POST /api/uploads/image. Usa XMLHttpRequest porque fetch no informa
+ * del avance de una subida (`upload.onprogress`). Devuelve la URL pública de la imagen.
+ */
+export function uploadProductoImagen(file: File, alProgreso?: AlProgreso, senal?: AbortSignal): Promise<string> {
+  if (USE_MOCKS) return subirImagenDemo(file, alProgreso, senal)
+
+  return new Promise<string>((resolve, reject) => {
+    const form = new FormData()
+    form.append('imagen', file)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/uploads/image')
+    xhr.withCredentials = true
+    xhr.setRequestHeader('Accept', 'application/json')
+
+    xhr.upload.onprogress = (e) => alProgreso?.(e.lengthComputable ? Math.round((e.loaded / e.total) * 100) : null)
+    xhr.upload.onload = () => alProgreso?.(100)
+    xhr.onerror = () => reject(new NetworkError())
+    xhr.onabort = () => reject(new DOMException('Subida cancelada', 'AbortError'))
+    xhr.onload = () => {
+      let payload: unknown = null
+      try {
+        payload = JSON.parse(xhr.responseText)
+      } catch {
+        // cuerpo no JSON (proxy caído, por ejemplo)
+      }
+      const dato = payload as { url?: unknown; error?: unknown } | null
+      if (xhr.status >= 200 && xhr.status < 300 && typeof dato?.url === 'string') {
+        resolve(dato.url)
+        return
+      }
+      const mensaje =
+        typeof dato?.error === 'string' && dato.error
+          ? dato.error
+          : xhr.status >= 500
+            ? `El servidor no está disponible (${xhr.status}). Intenta de nuevo.`
+            : `No se pudo subir la imagen (${xhr.status}).`
+      if (xhr.status === 401) window.dispatchEvent(new Event(EVENTO_SIN_SESION))
+      reject(new ApiError(mensaje, xhr.status, payload))
+    }
+    senal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(form)
+  })
+}
+
+/** Demostración: avanza la barra en pasos y devuelve una URL local de la foto elegida. */
+function subirImagenDemo(file: File, alProgreso?: AlProgreso, senal?: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let avance = 0
+    alProgreso?.(0)
+    const reloj = setInterval(() => {
+      avance = Math.min(100, avance + 12 + Math.round(Math.random() * 10))
+      alProgreso?.(avance)
+      if (avance >= 100) {
+        clearInterval(reloj)
+        resolve(URL.createObjectURL(file))
+      }
+    }, 120)
+    senal?.addEventListener(
+      'abort',
+      () => {
+        clearInterval(reloj)
+        reject(new DOMException('Subida cancelada', 'AbortError'))
+      },
+      { once: true },
+    )
+  })
 }
