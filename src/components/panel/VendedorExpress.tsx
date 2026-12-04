@@ -462,9 +462,7 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
                   titulo="No hay ramos con existencias"
                   texto="Registra una venta por encargo o agrega ramos al inventario para venderlos desde aquí."
                 />
-              ) : errorInventario ? (
-                <ErrorBloque mensaje="No se pudo cargar el inventario." onReintentar={cargarInventario} />
-              ) : (
+              ) : errorInventario ? null /* el aviso con Reintentar ya está arriba */ : (
                 <Cargando texto="Cargando inventario..." />
               ))}
 

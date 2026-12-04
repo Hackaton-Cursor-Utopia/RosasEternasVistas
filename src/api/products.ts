@@ -1,4 +1,4 @@
-import { api, ApiError, EVENTO_SIN_SESION, NetworkError } from './client'
+import { api, ApiError, EVENTO_SIN_SESION, NetworkError, mensajeDeError } from './client'
 import { USE_MOCKS } from '../lib/env'
 import { PRODUCTOS_MOCK } from '../mocks/products.mock'
 import { vistaPreviaIva } from '../lib/iva'
@@ -199,17 +199,18 @@ export function uploadProductoImagen(file: File, alProgreso?: AlProgreso, senal?
       } catch {
         // cuerpo no JSON (proxy caído, por ejemplo)
       }
-      const dato = payload as { url?: unknown; error?: unknown } | null
+      const dato = payload as { url?: unknown } | null
       if (xhr.status >= 200 && xhr.status < 300 && typeof dato?.url === 'string') {
         resolve(dato.url)
         return
       }
-      const mensaje =
-        typeof dato?.error === 'string' && dato.error
-          ? dato.error
-          : xhr.status >= 500
-            ? `El servidor no está disponible (${xhr.status}). Intenta de nuevo.`
-            : `No se pudo subir la imagen (${xhr.status}).`
+      // Mismo tratamiento que el resto de la API: sin códigos HTTP ni nombres de variables del servidor.
+      const mensaje = mensajeDeError(
+        payload,
+        xhr.status >= 500
+          ? 'El servidor no está disponible por ahora. Intenta de nuevo en un momento.'
+          : 'No se pudo subir la foto. Intenta de nuevo.',
+      )
       if (xhr.status === 401) window.dispatchEvent(new Event(EVENTO_SIN_SESION))
       reject(new ApiError(mensaje, xhr.status, payload))
     }

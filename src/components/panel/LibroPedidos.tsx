@@ -354,10 +354,19 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="text-[10px] font-bold text-primary group-hover:underline flex items-center gap-1">
+                    {/* Botón real: la tarjeta entera también abre el detalle con el ratón, pero el teclado y los lectores llegan por aquí. */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        abrirDetalle(pedido)
+                      }}
+                      aria-label={`Ver detalle y cobro del pedido ${pedido.folio}`}
+                      className="-my-2 flex min-h-11 items-center gap-1 rounded-lg text-[11px] font-bold text-primary group-hover:underline"
+                    >
                       <span>Ver detalle y cobro</span>
                       <Icon name="arrow_forward" className="text-[12px]" />
-                    </span>
+                    </button>
 
                     {pedido.clienteTelefono && (
                       <a

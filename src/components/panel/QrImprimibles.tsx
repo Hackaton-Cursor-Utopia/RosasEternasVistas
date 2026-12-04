@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { Cargando, ErrorBloque, Vacio } from '../ui/Estados'
 import { QrParaImprimir } from './QrParaImprimir'
@@ -24,12 +24,17 @@ export function QrImprimibles() {
 
   const { dato: qrs, error, refrescar } = useConsulta('qr-imprimibles', listarQrImprimibles, () => null)
 
-  useEffect(() => {
+  const cargarProductos = useCallback(() => {
     fetchProductos().then(
-      (lista) => setProductos(lista.filter((p) => p.estado !== 'inactivo')),
+      (lista) => {
+        setProductos(lista.filter((p) => p.estado !== 'inactivo'))
+        setErrorProductos(null)
+      },
       (err: unknown) => setErrorProductos(mensajeError(err, 'No se pudo cargar el inventario.')),
     )
   }, [])
+
+  useEffect(cargarProductos, [cargarProductos])
 
   const crear = async () => {
     if (!elegido || ocupado) return
@@ -83,21 +88,30 @@ export function QrImprimibles() {
       <div className="flex flex-col gap-2 rounded-2xl bg-surface-container-low p-3 sm:flex-row sm:items-end">
         <div className="flex-1">
           <label htmlFor={idProducto} className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Arreglo</label>
-          {errorProductos ? (
-            <p role="alert" className="text-[12px] font-semibold text-on-error-container">{errorProductos}</p>
-          ) : (
-            <select
-              id={idProducto}
-              value={elegido}
-              onChange={(e) => setElegido(e.target.value)}
-              disabled={!productos}
-              className="min-h-11 w-full rounded-xl bg-white px-3 text-[13px] ring-1 ring-surface-variant"
-            >
-              <option value="">{productos ? 'Elige un arreglo...' : 'Cargando arreglos...'}</option>
-              {(productos ?? []).map((p) => (
-                <option key={p.id} value={p.id}>{p.nombre} — {formatMxnExact(p.precioUnitario)}</option>
-              ))}
-            </select>
+          <select
+            id={idProducto}
+            value={elegido}
+            onChange={(e) => setElegido(e.target.value)}
+            disabled={!productos}
+            className="min-h-11 w-full rounded-xl bg-white px-3 text-[13px] ring-1 ring-surface-variant"
+          >
+            <option value="">
+              {errorProductos && !productos
+                ? 'No se pudo cargar la lista'
+                : !productos
+                  ? 'Cargando arreglos...'
+                  : productos.length === 0
+                    ? 'No hay arreglos activos'
+                    : 'Elige un arreglo...'}
+            </option>
+            {(productos ?? []).map((p) => (
+              <option key={p.id} value={p.id}>{p.nombre} — {formatMxnExact(p.precioUnitario)}</option>
+            ))}
+          </select>
+          {productos && productos.length === 0 && !errorProductos && (
+            <p className="mt-1 text-[12px] font-semibold text-on-surface-variant">
+              Primero da de alta un arreglo en Inventario; después podrás generar su QR aquí.
+            </p>
           )}
         </div>
         <button type="button" onClick={crear} disabled={!elegido || ocupado !== null} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-[13px] font-bold text-on-primary disabled:opacity-60">
@@ -107,8 +121,20 @@ export function QrImprimibles() {
       </div>
       {errorAccion && <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">{errorAccion}</p>}
 
+      {error && qrs && <p role="status" className="text-[12px] font-semibold text-on-error-container">{error} Mostrando los últimos datos.</p>}
+
+      {errorProductos && !productos && !(error && !qrs) && (
+        <ErrorBloque mensaje={`No se pudo cargar la lista de arreglos. ${errorProductos}`} onReintentar={cargarProductos} />
+      )}
+
       {error && !qrs ? (
-        <ErrorBloque mensaje={error} onReintentar={refrescar} />
+        <ErrorBloque
+          mensaje={error}
+          onReintentar={() => {
+            refrescar()
+            if (errorProductos) cargarProductos()
+          }}
+        />
       ) : !qrs ? (
         <Cargando texto="Cargando QR..." />
       ) : qrs.length === 0 ? (

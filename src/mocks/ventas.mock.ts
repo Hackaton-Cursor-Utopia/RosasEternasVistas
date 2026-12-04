@@ -68,41 +68,57 @@ export function guardarVentasDemo(lista: VentaDemo[]): void {
 
 const dinero = (n: number) => n.toFixed(2)
 
+// Dinero en centavos enteros y la misma regla del servidor (pricing.py): redondeo por renglón, mitad hacia arriba,
+// IVA de 16 %. Los arreglos traen precio final (IVA incluido); `precioextra` de un extra es SIN IVA y el IVA se le suma.
+const TASA_DEMO = 16
+const aCentavos = (n: number) => Math.round(n * 100)
+const deCentavos = (c: number) => (c / 100).toFixed(2)
+/** Neto de un precio con IVA (net_price). */
+const netoDe = (brutoC: number) => Math.floor((200 * brutoC + (100 + TASA_DEMO)) / (2 * (100 + TASA_DEMO)))
+/** Precio con IVA de un neto (gross_price). */
+const brutoDe = (netoC: number) => Math.floor((netoC * (100 + TASA_DEMO) + 50) / 100)
+
 export function cotizarDemo(renglones: RenglonVenta[], entrega: TipoEntregaApi): Cotizacion {
+  let subtotalC = 0 // renglones sin IVA
+  let extrasSubtotalC = 0 // extras sin IVA
+  let impuestoC = 0
   const items = renglones.map((r) => {
     const producto = obtenerProductosMemoria().find((p) => Number(p.id) === r.product_id)
     const ramo = RAMOS_EXPRESS.find((x) => x.rosas === r.custom?.roses)
-    const unitario = producto?.precioUnitario ?? ramo?.precioUnitario ?? 0
+    const unitarioC = aCentavos(producto?.precioUnitario ?? ramo?.precioUnitario ?? 0)
+    const lineaC = unitarioC * r.qty
+    const netoLineaC = netoDe(unitarioC) * r.qty
+    subtotalC += netoLineaC
+    impuestoC += lineaC - netoLineaC
     const extras = (r.extras ?? []).flatMap(({ key }) => {
       const extra = EXTRAS_LUJO.find((e) => e.id === key)
-      return extra
-        ? [{ key, name: extra.label, qty: r.qty, line_total: dinero(extra.precio * r.qty) }]
-        : []
+      if (!extra) return []
+      const netoC = aCentavos(extra.precio) // sin IVA, como `precioextra` del servidor
+      const totalExtraC = brutoDe(netoC) * r.qty
+      extrasSubtotalC += netoC * r.qty
+      impuestoC += totalExtraC - netoC * r.qty
+      return [{ key, name: extra.label, qty: r.qty, line_total: deCentavos(totalExtraC) }]
     })
     return {
       name: producto?.nombre ?? `Ramo personalizado ${r.custom?.roses ?? 0} rosas`,
       qty: r.qty,
-      unit_price: dinero(unitario),
-      line_total: dinero(unitario * r.qty),
+      unit_price: deCentavos(unitarioC),
+      line_total: deCentavos(lineaC),
       extras,
     }
   })
-  const renglonesTotal = items.reduce(
-    (suma, i) => suma + Number(i.line_total) + i.extras.reduce((s, e) => s + Number(e.line_total), 0),
-    0,
-  )
-  const envio = entrega === 'delivery' ? ENVIO_CDMX.precio : 0
-  const total = renglonesTotal + envio
+  const envioC = entrega === 'delivery' ? aCentavos(ENVIO_CDMX.precio) : 0
+  const totalC = subtotalC + extrasSubtotalC + impuestoC + envioC
   return {
     items,
-    subtotal: dinero(renglonesTotal / 1.16),
-    extras_total: dinero(0),
-    tax_total: dinero(renglonesTotal - renglonesTotal / 1.16),
-    shipping_cost: dinero(envio),
-    total: dinero(total),
+    subtotal: deCentavos(subtotalC),
+    extras_total: deCentavos(extrasSubtotalC),
+    tax_total: deCentavos(impuestoC),
+    shipping_cost: deCentavos(envioC),
+    total: deCentavos(totalC),
     deposit_allowed: true,
     deposit_percent: '50',
-    deposit_amount: dinero(total / 2),
+    deposit_amount: deCentavos(Math.floor((totalC + 1) / 2)),
   }
 }
 

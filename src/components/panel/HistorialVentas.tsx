@@ -36,6 +36,16 @@ const CANALES: Array<[CanalVenta | '', string]> = [
 const TEXTO_CANAL = Object.fromEntries(CANALES.filter(([id]) => id)) as Record<string, string>
 const TEXTO_COBRO: Record<string, string> = { codi_qr: 'CoDi (QR)', codi_push: 'CoDi (notificación)', printed_qr: 'QR impreso', manual: 'Manual' }
 
+/** Un pago que llegó con otro monto no cuenta hasta que el atelier lo resuelve: no se dice "pagado". */
+function textoCobro(p: Venta['payments'][number]): string {
+  if (p.status === 'paid') {
+    if (p.review_resolution === 'rejected') return 'rechazado, no cuenta para la venta'
+    if (p.review_reason && !p.review_resolution) return `recibido ${formatFechaHora(p.paid_at)}, en revisión`
+    return `pagado ${formatFechaHora(p.paid_at)}`
+  }
+  return p.status === 'pending' ? 'pendiente' : p.status === 'expired' ? 'vencido' : 'cancelado'
+}
+
 export function HistorialVentas() {
   const [periodo, setPeriodo] = useState<Periodo>('today')
   const [status, setStatus] = useState<FiltrosHistorial['status']>('')
@@ -294,8 +304,8 @@ function DetalleVenta({ id, onClose }: { id: number; onClose: () => void }) {
                   {v.payments.map((p) => (
                     <li key={p.id} className="flex justify-between gap-2 py-1.5">
                       <span>
-                        {p.kind === 'deposit' ? 'Anticipo' : p.kind === 'balance' ? 'Saldo' : 'Pago total'} • {TEXTO_COBRO[p.method] ?? p.method} •{' '}
-                        {p.status === 'paid' ? `pagado ${formatFechaHora(p.paid_at)}` : p.status === 'pending' ? 'pendiente' : p.status === 'expired' ? 'vencido' : 'cancelado'}
+                        {p.kind === 'deposit' ? 'Anticipo' : p.kind === 'balance' ? 'Saldo' : 'Pago total'} • {TEXTO_COBRO[p.method] ?? 'Otro método'} •{' '}
+                        {textoCobro(p)}
                       </span>
                       <span className="font-bold tabular-nums">{formatMxnExact(p.amount)}</span>
                     </li>

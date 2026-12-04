@@ -28,7 +28,7 @@ export function PaymentAlerts() {
   const yaSonadas = useRef<Set<number>>(sonadas())
   const yaAvisadas = useRef<Set<number>>(new Set())
 
-  const { dato, refrescar } = useConsulta('alertas', listarAlertas, () =>
+  const { dato, error, refrescar } = useConsulta('alertas', listarAlertas, () =>
     hayCobroAbierto() ? 3000 : 15000,
   )
 
@@ -74,6 +74,16 @@ export function PaymentAlerts() {
 
   return (
     <>
+      {/* Si no se pueden consultar, el equipo no se enterará de los pagos: se dice con claridad y se reintenta solo. */}
+      {error && (
+        <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-error-container px-4 py-2 text-center text-[12px] font-semibold text-on-error-container">
+          <span>No se están consultando los avisos de pago: mientras tanto no sonará la alerta cuando te paguen. Se reintenta solo.</span>
+          <button type="button" onClick={refrescar} className="min-h-10 rounded-lg bg-white/70 px-3 text-[12px] font-bold">
+            Reintentar ahora
+          </button>
+        </div>
+      )}
+
       {!sonido && (
         <button
           type="button"

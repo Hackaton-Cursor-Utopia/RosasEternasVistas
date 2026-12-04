@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
+import { Cargando, ErrorBloque } from '../ui/Estados'
 import { CobroPanel } from '../orders/CobroPanel'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
@@ -162,9 +163,16 @@ export function CobroVentaModal({
           </button>
         </div>
 
-        {(errorAccion || error) && (
+        {errorAccion && (
           <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
-            {errorAccion ?? `${error} ${venta ? 'Reintentando...' : ''}`}
+            {errorAccion}
+          </p>
+        )}
+        {/* Sin la venta no hay nada que mostrar: Reintentar. Con la venta ya cargada, el servidor se vuelve a consultar solo. */}
+        {error && !venta && <ErrorBloque mensaje={error} onReintentar={refrescar} />}
+        {error && venta && !errorAccion && (
+          <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+            {error} Reintentando...
           </p>
         )}
 
@@ -182,7 +190,7 @@ export function CobroVentaModal({
         )}
 
         {!venta || !estado ? (
-          <p className="py-10 text-center text-[13px] text-on-surface-variant">Consultando la venta...</p>
+          error ? null : <Cargando texto="Consultando la venta..." />
         ) : (
           <CobroPanel
             estado={estado}

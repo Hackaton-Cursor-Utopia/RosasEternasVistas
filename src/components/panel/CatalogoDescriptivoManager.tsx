@@ -44,6 +44,8 @@ export function CatalogoDescriptivoManager() {
   const [tabActual, setTabActual] = useState<CategoriaClave>('ColoresRosas')
   const [datos, setCatalogos] = useState<CatalogosAgrupados | null>(null)
   const catalogos: CatalogosAgrupados = datos ?? {}
+  // Dos errores distintos: el de cargar la lista (con Reintentar) y el de guardar o pausar un elemento.
+  const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
 
@@ -58,9 +60,9 @@ export function CatalogoDescriptivoManager() {
     try {
       const datos = await fetchCatalogos()
       setCatalogos(datos)
-      setError(null)
+      setErrorCarga(null)
     } catch (err) {
-      setError(mensajeError(err, 'No se pudieron cargar los catálogos.'))
+      setErrorCarga(mensajeError(err, 'No se pudieron cargar los catálogos.'))
     }
   }
 
@@ -235,7 +237,7 @@ export function CatalogoDescriptivoManager() {
             {tabActual === 'Extras' && (
               <div>
                 <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block mb-1">
-                  Ícono Material Symbols:
+                  Ícono (nombre de Material Symbols):
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary-container/30 text-primary">
@@ -278,11 +280,11 @@ export function CatalogoDescriptivoManager() {
               className="mt-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-bold text-on-primary shadow-sm hover:bg-primary/95 transition-all disabled:opacity-60"
             >
               {guardando ? (
-                <span>Guardando en BD...</span>
+                <span>Guardando...</span>
               ) : (
                 <>
                   <Icon name="save" className="text-[18px]" />
-                  <span>Guardar en Base de Datos</span>
+                  <span>Guardar en el catálogo</span>
                 </>
               )}
             </button>
@@ -293,7 +295,7 @@ export function CatalogoDescriptivoManager() {
         <div className="lg:col-span-7 flex flex-col gap-3">
           <div className="flex items-center justify-between px-1">
             <h4 className="text-[12px] font-bold text-on-surface-variant uppercase tracking-wider">
-              Elementos en Base de Datos
+              Elementos del catálogo
             </h4>
             <button
               type="button"
@@ -305,8 +307,14 @@ export function CatalogoDescriptivoManager() {
             </button>
           </div>
 
+          {errorCarga && datos && (
+            <p role="status" className="text-[12px] font-semibold text-on-error-container">
+              No se pudo actualizar: {errorCarga} Mostrando los últimos datos.
+            </p>
+          )}
+
           {!datos ? (
-            error ? <ErrorBloque mensaje={error} onReintentar={recargar} /> : <Cargando texto="Cargando catálogo..." />
+            errorCarga ? <ErrorBloque mensaje={errorCarga} onReintentar={recargar} /> : <Cargando texto="Cargando catálogo..." />
           ) : itemsActuales.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-surface-variant/80 bg-surface-container-lowest p-8 text-center text-on-surface-variant">
               <Icon name="inventory_2" className="text-[32px] mx-auto text-on-surface-variant/60 mb-2" />
@@ -321,17 +329,17 @@ export function CatalogoDescriptivoManager() {
                   className={`flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-all ring-1 ${
                     item.activo
                       ? 'bg-surface-container-lowest ring-surface-variant/70 shadow-xs'
-                      : 'bg-surface-container-low opacity-60 ring-surface-variant/40'
+                      : 'bg-surface-container-low ring-surface-variant/40'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {item.valorhex ? (
                       <span
-                        className="h-8 w-8 shrink-0 rounded-xl border border-white/50 shadow-xs"
+                        className={`h-8 w-8 shrink-0 rounded-xl border border-white/50 shadow-xs ${item.activo ? '' : 'opacity-50'}`}
                         style={{ backgroundColor: item.valorhex }}
                       />
                     ) : item.icono ? (
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary-container/40 text-primary">
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary-container/40 text-primary ${item.activo ? '' : 'opacity-50'}`}>
                         <Icon name={item.icono} className="text-[17px]" />
                       </span>
                     ) : (

@@ -156,7 +156,7 @@ function TablaSaldos({ filas, onAbrir }: { filas: SaldoCliente[]; onAbrir: (id: 
               <td data-etiqueta="Pagado" className="num">{formatMxnExact(f.amount_paid)}</td>
               <td data-etiqueta="Falta" className="num font-bold">{formatMxnExact(f.balance)}</td>
               <td data-etiqueta="Último pago">{formatFecha(f.last_payment_at)}</td>
-              <td data-etiqueta="Estado"><Etiqueta liquidado={f.status === 'settled'} texto={f.status_label} /></td>
+              <td data-etiqueta="Estado"><Etiqueta liquidado={f.status === 'settled'} texto={f.status !== 'settled' && Number(f.amount_paid) === 0 ? 'Sin pagos aún' : f.status_label} /></td>
             </tr>
           ))}
         </tbody>
@@ -295,7 +295,7 @@ function TarjetaVenta({ venta, pagos, onCobro }: { venta: Venta; pagos: Cobro[];
           <h2 className="text-[14px] font-bold">{venta.items_summary || `Pedido ${venta.folio}`}</h2>
           <p className="text-[11px] text-on-surface-variant">Folio {venta.folio} • {formatFecha(venta.created_at)}</p>
         </div>
-        <Etiqueta liquidado={venta.payment_status === 'paid'} texto={venta.status === 'cancelled' ? 'Cancelada' : venta.payment_status === 'paid' ? 'Liquidado' : 'Anticipo pagado'} />
+        <Etiqueta liquidado={venta.payment_status === 'paid'} texto={venta.status === 'cancelled' ? 'Cancelada' : venta.payment_status === 'paid' ? 'Liquidado' : Number(venta.amount_paid) > 0 ? 'Anticipo pagado' : 'Sin pagos aún'} />
       </div>
       <p className="text-[12px]">
         Total {formatMxnExact(venta.total)} • Pagado {formatMxnExact(venta.amount_paid)} • <strong>Falta {formatMxnExact(venta.balance)}</strong>

@@ -374,14 +374,16 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
             <div>
               <label htmlFor={ids.ocasion} className={rotulo}>Ocasión</label>
               <select id={ids.ocasion} value={ocasionElegida} onChange={(e) => setOcasion(e.target.value)} disabled={!catalogos} className="mt-1 min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-[14px] font-semibold ring-1 ring-surface-variant/70">
-                {!catalogos && <option>Cargando...</option>}
+                {!catalogos && <option>{errorOpciones ? 'No se pudo cargar' : 'Cargando...'}</option>}
+                {catalogos && ocasiones.length === 0 && <option value="todas">Sin ocasiones registradas</option>}
                 {ocasiones.map((o) => <option key={o.clave} value={o.clave}>{o.nombre}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor={ids.coleccion} className={rotulo}>Colección</label>
               <select id={ids.coleccion} value={coleccionElegida} onChange={(e) => setColeccion(e.target.value)} disabled={!catalogos} className="mt-1 min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-[14px] font-semibold ring-1 ring-surface-variant/70">
-                {!catalogos && <option>Cargando...</option>}
+                {!catalogos && <option>{errorOpciones ? 'No se pudo cargar' : 'Cargando...'}</option>}
+                {catalogos && colecciones.length === 0 && <option value="">Sin colecciones registradas</option>}
                 {colecciones.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}
               </select>
             </div>

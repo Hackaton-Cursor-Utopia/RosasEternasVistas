@@ -69,9 +69,66 @@ function isJsonBody(body: unknown): body is object {
   return true
 }
 
-function mensajeDeError(payload: unknown, fallback: string): string {
+/** Nombres de campo del servidor en palabras para quien usa el panel. */
+const ETIQUETA_CAMPO: Record<string, string> = {
+  name: 'Nombre',
+  nombre: 'Nombre',
+  price_final: 'Precio',
+  price_net: 'Precio sin IVA',
+  stock: 'Existencias',
+  pieces: 'Cantidad de rosas',
+  phone: 'Teléfono',
+  qty: 'Cantidad',
+  unit_price: 'Precio',
+  street: 'Calle y número',
+  neighborhood: 'Colonia',
+  postal_code: 'Código postal',
+  description: 'Descripción',
+  image_url: 'Imagen',
+  imagen: 'Foto',
+  amount: 'Monto',
+  value: 'Valor',
+  reason: 'Motivo',
+  roses: 'Rosas',
+  email: 'Correo',
+  items: 'Arreglos',
+  customer: 'Cliente',
+}
+
+/** Textos de validación que el servidor devuelve en inglés, dichos en español. */
+function validacionEnEspanol(texto: string): string {
+  const t = texto.trim()
+  let m: RegExpMatchArray | null
+  if (/^Field required/i.test(t)) return 'Es obligatorio'
+  if ((m = t.match(/at least (\d+) character/i))) return Number(m[1]) <= 1 ? 'No puede estar vacío' : `Debe tener al menos ${m[1]} caracteres`
+  if ((m = t.match(/at least (\d+) item/i))) return `Agrega al menos ${m[1]}`
+  if ((m = t.match(/at most (\d+) character/i))) return `Debe tener máximo ${m[1]} caracteres`
+  if ((m = t.match(/greater than or equal to (-?[\d.]+)/i))) return `Debe ser ${m[1]} o más`
+  if ((m = t.match(/greater than (-?[\d.]+)/i))) return `Debe ser mayor que ${m[1]}`
+  if ((m = t.match(/less than or equal to (-?[\d.]+)/i))) return `Debe ser ${m[1]} o menos`
+  if ((m = t.match(/less than (-?[\d.]+)/i))) return `Debe ser menor que ${m[1]}`
+  if (/valid (decimal|number|integer)|unable to parse/i.test(t)) return 'Escribe un número válido'
+  if (/valid (email|url)/i.test(t)) return 'El formato no es válido'
+  // Cualquier otro texto en inglés del validador: mejor un mensaje genérico que uno que nadie entiende.
+  if (/^(Input|String|Value|List|Dict|Object|Extra|Decimal|Date|Datetime)\b/.test(t)) return 'El dato no es válido'
+  return t
+}
+
+function etiquetaDeCampo(ruta: string): string {
+  const ultimo = ruta.split('.').filter((parte) => !/^\d+$/.test(parte)).pop() ?? ruta
+  return ETIQUETA_CAMPO[ultimo] ?? ''
+}
+
+/** Mensajes del servidor que hablan de variables o códigos internos: se cambian por algo que el equipo pueda actuar. */
+const MENSAJE_POR_CODIGO: Record<string, string> = {
+  STORAGE_UNAVAILABLE:
+    'No se pueden subir fotos por ahora. La foto es opcional: puedes guardar el arreglo sin ella o avisar a quien administra el sistema.',
+}
+
+export function mensajeDeError(payload: unknown, fallback: string): string {
   if (payload && typeof payload === 'object') {
     const data = payload as Record<string, unknown>
+    if (typeof data.code === 'string' && MENSAJE_POR_CODIGO[data.code]) return MENSAJE_POR_CODIGO[data.code]
     const base = [data.mensaje, data.message, data.error].find(
       (valor): valor is string => typeof valor === 'string' && valor.trim().length > 0,
     )
@@ -80,7 +137,12 @@ function mensajeDeError(payload: unknown, fallback: string): string {
     const fields = (data.details as { fields?: Record<string, unknown> } | undefined)?.fields
     if (data.code === 'VALIDATION_ERROR' && fields) {
       const detalle = Object.entries(fields)
-        .map(([campo, texto]) => `${campo}: ${String(texto)}`)
+        .map(([campo, texto]) => {
+          const etiqueta = etiquetaDeCampo(campo)
+          const explicacion = validacionEnEspanol(String(texto))
+          return etiqueta ? `${etiqueta}: ${explicacion}` : explicacion
+        })
+        .filter((parte, i, todas) => todas.indexOf(parte) === i)
         .join('; ')
       if (detalle) return `${base} (${detalle})`
     }
@@ -146,8 +208,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   if (!response.ok) {
     const fallback =
       response.status >= 500
-        ? `El servidor no está disponible (${response.status}). Intenta de nuevo.`
-        : `No se pudo completar la solicitud (${response.status}).`
+        ? 'El servidor no está disponible por ahora. Intenta de nuevo en un momento.'
+        : 'No se pudo completar la solicitud. Intenta de nuevo.'
     const error = new ApiError(mensajeDeError(payload, fallback), response.status, payload)
     // Un login fallido también es 401 (INVALID_CREDENTIALS): ese no cierra sesión.
     if (response.status === 401 && error.code !== 'INVALID_CREDENTIALS' && rest.credentials !== 'omit') {

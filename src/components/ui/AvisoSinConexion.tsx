@@ -1,8 +1,14 @@
 import { useEnLinea } from '../../hooks/useEnLinea'
 import { Icon } from './Icon'
 
-/** Aviso fijo mientras no hay red: el catálogo guardado se puede ver, pero pagar y consultar pagos no. */
-export function AvisoSinConexion() {
+const TEXTO = {
+  tienda: 'Sin conexión. Puedes ver el catálogo guardado; para pagar o ver el estado de un pago necesitas internet.',
+  equipo:
+    'Sin conexión. No se pueden registrar ventas ni ver pagos hasta que vuelva internet. Un QR ya impreso sigue sirviendo para que el cliente pague.',
+} as const
+
+/** Aviso fijo mientras no hay red. En la tienda el catálogo guardado se puede ver; en el panel del equipo, no se vende ni se ven pagos. */
+export function AvisoSinConexion({ contexto = 'tienda' }: { contexto?: keyof typeof TEXTO }) {
   const enLinea = useEnLinea()
   if (enLinea) return null
   return (
@@ -12,9 +18,7 @@ export function AvisoSinConexion() {
     >
       <p className="pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl bg-inverse-surface px-4 py-3 text-[12px] font-semibold text-white shadow-lg">
         <Icon name="cloud_off" className="mt-0.5 shrink-0 text-[18px]" />
-        <span>
-          Sin conexión. Puedes ver el catálogo guardado; para pagar o ver el estado de un pago necesitas internet.
-        </span>
+        <span>{TEXTO[contexto]}</span>
       </p>
     </div>
   )

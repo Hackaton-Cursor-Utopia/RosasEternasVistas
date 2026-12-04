@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { PanelPage } from '../PanelPage'
 import { Icon } from '../../components/ui/Icon'
+import { Cargando } from '../../components/ui/Estados'
+import { AvisoSinConexion } from '../../components/ui/AvisoSinConexion'
 import { PaymentAlerts } from '../../components/panel/PaymentAlerts'
 import { ATELIER } from '../../lib/atelier'
 import { USE_MOCKS } from '../../lib/env'
@@ -14,13 +16,30 @@ export function EquipoApp() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
+  // La comprobación de la sesión falló (servidor caído o sin red): se ofrece Reintentar.
+  const [fallaComprobacion, setFallaComprobacion] = useState(false)
+  const [errorSalida, setErrorSalida] = useState<string | null>(null)
 
   const comprobar = useCallback(() => {
-    sesionActual().then(setSesion, (err: unknown) => {
-      setError(mensajeError(err, 'No se pudo comprobar la sesión.'))
-      setSesion(null)
-    })
+    setFallaComprobacion(false)
+    sesionActual().then(
+      (usuarioActual) => {
+        setError(null)
+        setSesion(usuarioActual)
+      },
+      (err: unknown) => {
+        setError(mensajeError(err, 'No se pudo comprobar la sesión.'))
+        setFallaComprobacion(true)
+        setSesion(null)
+      },
+    )
   }, [])
+
+  const reintentarComprobacion = () => {
+    setError(null)
+    setSesion(undefined)
+    comprobar()
+  }
 
   useEffect(comprobar, [comprobar])
 
@@ -39,6 +58,7 @@ export function EquipoApp() {
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    setFallaComprobacion(false)
     setCargando(true)
     try {
       const user = await iniciarSesion(usuario.trim(), password)
@@ -52,19 +72,20 @@ export function EquipoApp() {
   }
 
   const handleLogout = async () => {
+    setErrorSalida(null)
     try {
       await cerrarSesion()
       setError(null)
       setSesion(null)
     } catch (err) {
-      window.alert(mensajeError(err, 'No se pudo cerrar la sesión.'))
+      setErrorSalida(mensajeError(err, 'No se pudo cerrar la sesión.'))
     }
   }
 
   if (sesion === undefined) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-surface text-[13px] text-on-surface-variant">
-        Comprobando tu sesión...
+      <div className="min-h-dvh flex items-center justify-center bg-surface">
+        <Cargando texto="Comprobando tu sesión..." />
       </div>
     )
   }
@@ -90,13 +111,20 @@ export function EquipoApp() {
             Cerrar Sesión
           </button>
         </div>
+        {errorSalida && (
+          <p role="alert" className="bg-error-container px-4 py-2 text-center text-[12px] font-semibold text-on-error-container">
+            {errorSalida}
+          </p>
+        )}
         <PaymentAlerts />
         <PanelPage />
+        <AvisoSinConexion contexto="equipo" />
       </div>
     )
   }
 
   return (
+    <>
     <div className="min-h-dvh flex flex-col justify-center items-center bg-surface px-4 py-12">
       <div className="w-full max-w-sm rounded-3xl bg-surface-container-lowest p-6 md:p-8 shadow-xl ring-1 ring-surface-variant/70">
         <div className="flex flex-col items-center text-center">
@@ -108,8 +136,13 @@ export function EquipoApp() {
         </div>
 
         {error && (
-          <div role="alert" className="mt-4 rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container text-center">
-            {error}
+          <div role="alert" className="mt-4 flex flex-col items-center rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container text-center">
+            <p>{error}</p>
+            {fallaComprobacion && (
+              <button type="button" onClick={reintentarComprobacion} className="mt-2 min-h-10 rounded-xl bg-white/70 px-4 text-[12px] font-bold">
+                Reintentar
+              </button>
+            )}
           </div>
         )}
 
@@ -172,5 +205,7 @@ export function EquipoApp() {
         </div>
       </div>
     </div>
+    <AvisoSinConexion contexto="equipo" />
+    </>
   )
 }
