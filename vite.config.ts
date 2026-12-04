@@ -50,7 +50,8 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',
         // /api y el panel nunca reciben el index.html de la tienda.
-        navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/equipo(\/|$)/],
+        // Workbox compara contra pathname + search: cubrir también /equipo?x y /equipo.html.
+        navigateFallbackDenylist: [/^\/api(?:[/?]|$)/, /^\/equipo(?:[/?.]|$)/],
         runtimeCaching: [
           {
             // Lo único de /api/ que se guarda para verlo sin conexión es el catálogo público, y solo

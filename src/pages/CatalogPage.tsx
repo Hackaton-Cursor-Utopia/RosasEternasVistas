@@ -105,7 +105,7 @@ export function CatalogPage() {
           <div className="pointer-events-none absolute -right-6 -bottom-6 h-48 w-48 rounded-full bg-secondary-container/20 blur-2xl" />
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="min-w-0 max-w-xl">
-              <div className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-container-lowest/20 px-2.5 py-1 backdrop-blur-md">
+              <div className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-inverse-surface/35 px-2.5 py-1 backdrop-blur-md">
                 <span className="h-2 w-2 animate-ping rounded-full bg-tertiary-fixed-dim" />
                 <span className="text-[10px] md:text-[11px] font-bold tracking-wider text-on-primary uppercase">
                   Taller Atelier 3D CDMX
