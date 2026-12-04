@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
 import { ATELIER } from '../../lib/atelier'
 import { formatMxnExact } from '../../lib/format'
+import { USE_MOCKS } from '../../lib/env'
 
 type Formato = 'ticket' | 'media-hoja'
 
@@ -28,7 +29,7 @@ function Hoja({ qrString, nombre, monto, nota, formato }: Omit<Props, 'alTermina
       <p className="hoja-qr__monto">{formatMxnExact(monto)}</p>
       {/* Nivel M y borde blanco de 4 módulos: lo pide el lector de la app del banco. */}
       <QRCodeSVG value={qrString} level="M" size={320} marginSize={4} className="hoja-qr__qr" title={`QR de pago: ${nombre}`} />
-      <p className="hoja-qr__pie">Escanéalo desde tu app bancaria (CoDi)</p>
+      {!USE_MOCKS && <p className="hoja-qr__pie">Escanéalo desde tu app bancaria (CoDi)</p>}
       {nota && <p className="hoja-qr__pie">{nota}</p>}
     </div>
   )

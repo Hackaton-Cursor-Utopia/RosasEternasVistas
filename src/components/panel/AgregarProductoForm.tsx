@@ -275,7 +275,9 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
           {subida.fase === 'subiendo' && (
             <div className="flex flex-col gap-1">
               <label htmlFor={`${ids.foto}-p`} className="text-[12px] font-bold text-on-surface">
-                Subiendo foto{subida.progreso !== null ? `: ${subida.progreso} %` : '...'}
+                {subida.progreso === 100
+                  ? 'Foto enviada, procesando...'
+                  : `Subiendo foto${subida.progreso !== null ? `: ${subida.progreso} %` : '...'}`}
               </label>
               {/* Barra nativa: sin `value` es indeterminada hasta que el navegador conoce el avance. */}
               <progress id={`${ids.foto}-p`} max={100} value={subida.progreso ?? undefined} className="barra-subida" />

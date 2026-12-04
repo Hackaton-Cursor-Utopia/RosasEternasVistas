@@ -97,12 +97,20 @@ export function CobroPanel({
               <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-primary/10 text-primary">
                 <Icon name="notifications_active" className="text-[34px]" />
               </div>
-              <p className="text-[13px] font-bold text-on-surface">
-                Notificación CoDi enviada{telefono ? ` al celular ${telefono}` : ''}
-              </p>
-              <p className="text-[12px] text-on-surface-variant">
-                Ábrela en tu app bancaria y autoriza el pago con tu huella, rostro o NIP.
-              </p>
+              {USE_MOCKS ? (
+                <p className="text-[13px] font-bold text-on-surface">
+                  Modo demostración: no se envió ninguna notificación.
+                </p>
+              ) : (
+                <>
+                  <p className="text-[13px] font-bold text-on-surface">
+                    Notificación CoDi enviada{telefono ? ` al celular ${telefono}` : ''}
+                  </p>
+                  <p className="text-[12px] text-on-surface-variant">
+                    Ábrela en tu app bancaria y autoriza el pago con tu huella, rostro o NIP.
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <p className="rounded-xl bg-surface-container p-3 text-[12px] font-semibold text-on-surface-variant">
