@@ -123,6 +123,8 @@ function etiquetaDeCampo(ruta: string): string {
 const MENSAJE_POR_CODIGO: Record<string, string> = {
   STORAGE_UNAVAILABLE:
     'No se pueden subir fotos por ahora. La foto es opcional: puedes guardar el arreglo sin ella o avisar a quien administra el sistema.',
+  PEY_MAX_AMOUNT:
+    'El sistema está en modo de pruebas y por ahora solo permite cobros de $0.01. Avisa a quien administra el sistema.',
 }
 
 export function mensajeDeError(payload: unknown, fallback: string): string {

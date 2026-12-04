@@ -82,7 +82,7 @@ export function QrImprimibles() {
       )}
 
       <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12px] font-semibold text-amber-900">
-        Antes de imprimir en cantidad, prueba pagar el mismo QR dos veces con $0.01: falta confirmar que un QR admite varios pagos.
+        Estos QR no vencen y se pueden pagar varias veces: cada pago registra una venta nueva y te llega el aviso.
       </p>
 
       <div className="flex flex-col gap-2 rounded-2xl bg-surface-container-low p-3 sm:flex-row sm:items-end">

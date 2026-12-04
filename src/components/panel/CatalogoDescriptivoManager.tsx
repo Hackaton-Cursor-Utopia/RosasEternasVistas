@@ -339,7 +339,7 @@ export function CatalogoDescriptivoManager() {
                         style={{ backgroundColor: item.valorhex }}
                       />
                     ) : item.icono ? (
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary-container/40 text-primary ${item.activo ? '' : 'opacity-50'}`}>
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${item.activo ? 'bg-secondary-container/40 text-primary' : 'bg-surface-container text-on-surface-variant'}`}>
                         <Icon name={item.icono} className="text-[17px]" />
                       </span>
                     ) : (
