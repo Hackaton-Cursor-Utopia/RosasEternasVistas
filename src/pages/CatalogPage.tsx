@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DeliveryModal } from '../components/catalog/DeliveryModal'
 import { ProductCard } from '../components/catalog/ProductCard'
 import { QuickViewModal } from '../components/catalog/QuickViewModal'
 import { AppShell } from '../components/layout/AppShell'
 import { Icon } from '../components/ui/Icon'
+import { useCart } from '../context/CartContext'
 import { useCheckout } from '../context/CheckoutContext'
+import { Vacio } from '../components/ui/Estados'
 import { useCatalog } from '../hooks/useCatalog'
 import { opcionesActivas } from '../api/catalogos'
 import { useCatalogos } from '../hooks/useCatalogos'
@@ -14,7 +16,10 @@ import type { MetodoEntrega, Producto } from '../types/models'
 export function CatalogPage() {
   const navigate = useNavigate()
   const { startCheckout } = useCheckout()
+  const { agregar, cantidadDe, cuenta } = useCart()
+  const [aviso, setAviso] = useState('')
   const {
+    productos,
     filtrados,
     loading,
     error,
@@ -27,7 +32,7 @@ export function CatalogPage() {
   } = useCatalog()
 
   // Filtros con las opciones activas del servidor.
-  const { catalogos } = useCatalogos()
+  const { catalogos } = useCatalogos(true)
   const ocasiones = opcionesActivas(catalogos?.Ocasiones).map((o) => ({
     id: o.clave,
     label: o.nombre,
@@ -46,6 +51,24 @@ export function CatalogPage() {
   const goCheckout = (product: Producto, entrega: MetodoEntrega) => {
     startCheckout(product, entrega)
     navigate('/checkout')
+  }
+
+  // El aviso se despide solo; quien lo necesite más tiempo lo tiene en el carrito.
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(() => setAviso(''), 7000)
+    return () => clearTimeout(t)
+  }, [aviso])
+
+  const alAgregar = (product: Producto) => {
+    const res = agregar(product)
+    setAviso(
+      res === 'agregado'
+        ? `${product.nombre} se agregó a tu carrito.`
+        : res === 'tope'
+          ? 'Ya tienes el máximo de piezas de este ramo en el carrito.'
+          : 'Tu carrito está lleno: finaliza este pedido para pedir más ramos.',
+    )
   }
 
   const onBuy = (product: Producto) => {
@@ -91,7 +114,7 @@ export function CatalogPage() {
               <h2 className="font-headline text-2xl md:text-3xl leading-tight font-semibold">
                 Diseña tu propio Ramo Eterno
               </h2>
-              <p className="mt-1 text-[13px] md:text-[15px] text-on-primary-container">
+              <p className="mt-1 text-[13px] md:text-[15px] text-primary-fixed">
                 Pliegues coreanos, cinta satinada & perlas personalizadas a tu gusto.
               </p>
             </div>
@@ -107,9 +130,11 @@ export function CatalogPage() {
             <h3 className="font-headline text-xl md:text-2xl font-semibold text-primary">
               Colecciones Florales
             </h3>
-            <span className="text-[11px] md:text-[12px] font-bold text-on-surface-variant">
-              {filtrados.length} {filtrados.length === 1 ? 'ramo disponible' : 'ramos disponibles'}
-            </span>
+            {!loading && !error && (
+              <span className="text-[11px] md:text-[12px] font-bold text-on-surface-variant">
+                {filtrados.length} {filtrados.length === 1 ? 'ramo disponible' : 'ramos disponibles'}
+              </span>
+            )}
           </div>
 
           {/* Ocasiones: Píldoras con Icono */}
@@ -205,7 +230,23 @@ export function CatalogPage() {
         )}
 
         {/* Estado Vacío Amigable si los filtros no arrojan resultados */}
-        {!loading && !error && filtrados.length === 0 && (
+        {!loading && !error && productos.length === 0 && (
+          <div className="mx-auto w-full max-w-md">
+            <Vacio
+              icono="local_florist"
+              titulo="Hoy no hay ramos disponibles"
+              texto="Todos los arreglos están agotados por ahora. Diseña el tuyo en el Taller 3D o escríbenos por WhatsApp."
+            />
+            <Link
+              to="/personalizar"
+              className="mx-auto mt-3 flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-[13px] font-bold text-on-primary shadow-sm"
+            >
+              Diseñar mi ramo
+            </Link>
+          </div>
+        )}
+
+        {!loading && !error && productos.length > 0 && filtrados.length === 0 && (
           <div className="mx-auto max-w-md w-full rounded-3xl bg-surface-container-lowest p-8 text-center shadow-xs ring-1 ring-surface-variant/60 my-4">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-secondary-container/30 text-primary">
               <Icon name="filter_alt_off" className="text-[28px]" />
@@ -240,6 +281,8 @@ export function CatalogPage() {
                   setDeliveryById((current) => ({ ...current, [product.id]: choice }))
                 }
                 onBuy={() => onBuy(product)}
+                onAdd={() => alAgregar(product)}
+                enCarrito={cantidadDe(product.id)}
                 onQuickView={setQuickViewProduct}
               />
             ))}
@@ -258,6 +301,21 @@ export function CatalogPage() {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Aviso al agregar (lo leen los lectores de pantalla) y acceso directo al carrito */}
+      <div role="status" aria-live="polite" className={aviso ? 'fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-6' : 'sr-only'}>
+        {aviso && (
+          <p className="flex max-w-md items-center gap-3 rounded-2xl bg-inverse-surface px-4 py-3 text-[12px] font-semibold text-white shadow-lg">
+            <span>{aviso}</span>
+            <Link to="/carrito" className="shrink-0 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-primary">
+              Ver carrito ({cuenta})
+            </Link>
+            <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso('')} className="shrink-0 text-white">
+              <Icon name="close" className="text-[18px]" />
+            </button>
+          </p>
+        )}
       </div>
 
       {/* Modal de Selección de Entrega */}
@@ -284,6 +342,8 @@ export function CatalogPage() {
           }
           onClose={() => setQuickViewProduct(null)}
           onBuy={(prod, del) => goCheckout(prod, del)}
+          onAdd={alAgregar}
+          enCarrito={cantidadDe(quickViewProduct.id)}
         />
       )}
     </AppShell>

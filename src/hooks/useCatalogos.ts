@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { fetchCatalogos, type CatalogosAgrupados } from '../api/catalogos'
 import { mensajeError } from '../api/client'
 
-export function useCatalogos() {
+/** `publico`: la tienda pide las opciones sin sesión (y el navegador puede guardarlas para verlas sin red). */
+export function useCatalogos(publico = false) {
   const [catalogos, setCatalogos] = useState<CatalogosAgrupados | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
@@ -11,7 +12,7 @@ export function useCatalogos() {
 
   useEffect(() => {
     let vigente = true
-    fetchCatalogos().then(
+    fetchCatalogos(publico).then(
       (datos) => {
         if (!vigente) return
         setCatalogos(datos)
@@ -24,7 +25,7 @@ export function useCatalogos() {
     return () => {
       vigente = false
     }
-  }, [version])
+  }, [version, publico])
 
   useEffect(() => {
     window.addEventListener('catalogos-updated', recargar)

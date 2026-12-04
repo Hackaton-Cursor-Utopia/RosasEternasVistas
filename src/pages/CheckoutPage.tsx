@@ -1,6 +1,9 @@
-import { useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
+import { AvisoDemo } from '../components/ui/AvisoDemo'
+import { Cargando } from '../components/ui/Estados'
+import { useCart } from '../context/CartContext'
 import { useCheckout } from '../context/CheckoutContext'
 import { ATELIER, SUCURSALES } from '../lib/atelier'
 import { formatMxn, ZONA_MX } from '../lib/format'
@@ -10,41 +13,44 @@ import { crearPedidoTienda, type MetodoTienda, type NuevoPedidoTienda } from '..
 import { isApiError, mensajeError, pushPudoLlegar, segundosDeEspera } from '../api/client'
 import { useEspera } from '../hooks/useEspera'
 import { useCotizacion } from '../hooks/useCotizacion'
-import type { MetodoEntrega, ModalidadPago, Producto, RenglonVenta } from '../types/models'
+import { useEnLinea } from '../hooks/useEnLinea'
+import { notaDePersonalizado, renglonDe } from '../lib/renglones'
+import type { MetodoEntrega, ModalidadPago, Producto } from '../types/models'
 
-function renglonDe(product: Producto): RenglonVenta {
-  const p = product.personalizacion
-  if (!p) return { product_id: Number(product.id), qty: 1 }
-  return {
-    custom: {
-      roses: p.rosas,
-      name: product.nombre.slice(0, 150),
-      rose_color: p.colorRosas,
-      paper: p.papel,
-      ribbon: p.liston,
-    },
-    qty: 1,
-    extras: p.extras.map((key) => ({ key })),
-    dedication: p.dedicatoria,
-  }
-}
+type LineaCompra = { key: string; product: Producto; qty: number }
+
+/** Canal por el que el atelier se comunica con quien compra. */
+type CanalContacto = 'whatsapp' | 'messenger'
 
 export function CheckoutPage() {
   const { product } = useCheckout()
+  const { lineas: carrito } = useCart()
+  const [params] = useSearchParams()
+  // Desde el carrito se pagan todos sus renglones; "Comprar ahora" paga un solo ramo.
+  const desdeCarrito = params.get('origen') === 'carrito'
+
+  const lineas = useMemo<LineaCompra[]>(
+    () => (desdeCarrito ? carrito : product ? [{ key: product.id, product, qty: 1 }] : []),
+    [desdeCarrito, carrito, product],
+  )
 
   // Sin un ramo elegido (entrada directa o datos viejos) no hay nada que cobrar.
-  const incompleto = product?.id.startsWith('custom-') && !product.personalizacion
-  if (!product || incompleto) {
+  const incompleto = !desdeCarrito && product?.id.startsWith('custom-') && !product.personalizacion
+  if (lineas.length === 0 || incompleto) {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center bg-surface p-4 text-center">
         <div className="w-full max-w-md rounded-3xl bg-surface-container-lowest p-8 shadow-md ring-1 ring-surface-variant/60">
           <Icon name="local_florist" className="text-[34px] text-primary" />
-          <h2 className="font-headline text-xl font-bold text-on-surface mt-3">Elige primero tu ramo</h2>
+          <h2 className="font-headline text-xl font-bold text-on-surface mt-3">
+            {desdeCarrito ? 'Tu carrito está vacío' : 'Elige primero tu ramo'}
+          </h2>
           <p className="text-[13px] text-on-surface-variant mt-1.5">
-            Escoge un ramo del catálogo o diseña el tuyo para continuar con el pago.
+            {desdeCarrito
+              ? 'Agrega ramos para continuar con el pago.'
+              : 'Escoge un ramo del catálogo o diseña el tuyo para continuar con el pago.'}
           </p>
           <div className="mt-6 flex flex-col gap-2.5">
-            <Link to="/" className="flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-[13px] font-bold text-on-primary shadow-sm">
+            <Link to="/tienda" className="flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-[13px] font-bold text-on-primary shadow-sm">
               Ver el catálogo
             </Link>
             <Link to="/personalizar" className="flex min-h-11 items-center justify-center rounded-xl bg-surface-container px-4 text-[13px] font-semibold text-on-surface">
@@ -56,11 +62,13 @@ export function CheckoutPage() {
     )
   }
 
-  return <FormularioCheckout product={product} />
+  return <FormularioCheckout lineas={lineas} desdeCarrito={desdeCarrito} />
 }
 
-function FormularioCheckout({ product }: { product: Producto }) {
+function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; desdeCarrito: boolean }) {
   const navigate = useNavigate()
+  const { vaciar } = useCart()
+  const enLinea = useEnLinea()
   const {
     entrega: contextEntrega,
     modalidad: contextModalidad,
@@ -77,6 +85,10 @@ function FormularioCheckout({ product }: { product: Producto }) {
   const [telefono, setTelefono] = useState('')
   const [correo, setCorreo] = useState('')
   const [aceptaWhatsApp, setAceptaWhatsApp] = useState(false)
+  const [canal, setCanal] = useState<CanalContacto>('whatsapp')
+  const [messenger, setMessenger] = useState('')
+  const [notasCliente, setNotasCliente] = useState('')
+  const [tocadoMessenger, setTocadoMessenger] = useState(false)
 
   // Campos de Envío
   const [calleNumero, setCalleNumero] = useState('')
@@ -99,22 +111,22 @@ function FormularioCheckout({ product }: { product: Producto }) {
   const [pushDudoso, setPushDudoso] = useState(false)
   const enCurso = useRef(false)
   const espera = useEspera()
-  const pushEnEspera = metodo === 'push' && espera.segundos > 0
+  // El servidor pide esperar (429): vale para el QR y para la notificación.
+  const pushEnEspera = espera.segundos > 0
 
-  const renglon = renglonDe(product)
+  const renglones = useMemo(() => lineas.map((l) => renglonDe(l.product, l.qty)), [lineas])
+  const unico = lineas.length === 1 ? lineas[0].product : null
   // Precios, IVA, envío y anticipo salen de la cotización del servidor.
   const {
     cotizacion,
     error: errorCotizacion,
     recargar: recotizar,
-  } = useCotizacion([renglon], entrega === 'envio' ? 'delivery' : 'pickup', true)
+  } = useCotizacion(renglones, entrega === 'envio' ? 'delivery' : 'pickup', true)
 
   const permiteAnticipo = cotizacion?.deposit_allowed === true && cotizacion.deposit_amount !== null
   const modalidad: ModalidadPago = permiteAnticipo ? contextModalidad : 'completo'
   const pesos = (valor: string | number | null | undefined) =>
     valor == null ? '—' : formatMxn(valor)
-  const precioProducto = cotizacion?.items[0]?.line_total
-  const extras = cotizacion?.items[0]?.extras ?? []
   const costoEnvio = cotizacion?.shipping_cost
   const total = cotizacion?.total
   const montoAnticipo = cotizacion?.deposit_amount
@@ -147,20 +159,53 @@ function FormularioCheckout({ product }: { product: Producto }) {
     setTelefono(digitos)
   }
 
+  /**
+   * El contrato no tiene campo para Messenger, las notas del cliente ni el bicolor: viajan en `notes`
+   * (máx. 500). Primero lo que escribió la persona, después el detalle de los ramos del Taller.
+   */
+  const armarNotas = () => {
+    const partes = [
+      canal === 'messenger' ? `Contacto: Messenger ${messenger.trim()}` : '',
+      notasCliente.trim() ? `Notas: ${notasCliente.trim()}` : '',
+    ].filter(Boolean)
+    for (const l of lineas) {
+      const detalle = notaDePersonalizado(l.product)
+      if (detalle) partes.push(lineas.length > 1 ? `${l.product.nombre} x${l.qty}: ${detalle}` : detalle)
+    }
+    return partes.join(' | ').slice(0, 500)
+  }
+
   const handleConfirmarPedido = async (e?: FormEvent) => {
     if (e) e.preventDefault()
     if (enCurso.current || pushEnEspera) return
     setTocadoNombre(true)
     setTocadoTelefono(true)
     setTocadoCalle(true)
+    setTocadoMessenger(true)
+
+    // Tras un intento fallido el foco va al primer campo por corregir, para que se anuncie su error.
+    const corregir = (id: string, mensaje: string) => {
+      setErrorGeneral(mensaje)
+      document.getElementById(id)?.focus()
+    }
 
     if (!nombre.trim() || telefono.length < 10) {
-      setErrorGeneral('Por favor completa tus datos de contacto.')
+      corregir(!nombre.trim() ? 'ck-1' : 'ck-2', 'Por favor completa tus datos de contacto.')
+      return
+    }
+
+    if (canal === 'messenger' && messenger.trim().length < 3) {
+      corregir('ck-msn', 'Escribe tu usuario o enlace de Messenger para escribirte por ahí.')
       return
     }
 
     if (!paso2Completado) {
-      setErrorGeneral('Escribe calle y número, colonia y un código postal de 5 dígitos.')
+      corregir(!calleNumero.trim() ? 'ck-4' : !colonia.trim() ? 'ck-6' : 'ck-7', 'Escribe calle y número, colonia y un código postal de 5 dígitos.')
+      return
+    }
+
+    if (!enLinea) {
+      setErrorGeneral('Sin conexión: necesitas internet para crear el pedido y el cobro.')
       return
     }
 
@@ -173,19 +218,19 @@ function FormularioCheckout({ product }: { product: Producto }) {
     setErrorGeneral(null)
     setPushDudoso(false)
 
-    const p = product.personalizacion
+    const p = unico?.personalizacion
     const direccionCompleta =
       entrega === 'envio'
-        ? `${calleNumero} ${interior ? `Int ${interior}` : ''}, Col. ${colonia}, C.P. ${codigoPostal}. Ref: ${referencias || 'Ninguna'}`
+        ? `${calleNumero.trim()}${interior.trim() ? ` Int ${interior.trim()}` : ''}, Col. ${colonia.trim()}, C.P. ${codigoPostal}. Ref: ${referencias || 'Ninguna'}`
         : sucursalSeleccionada.direccion
 
     const body: NuevoPedidoTienda = {
-      items: [renglon],
+      items: renglones,
       customer: {
         name: nombre.trim(),
         phone: telefono,
         email: correo.trim() || undefined,
-        accepts_whatsapp: aceptaWhatsApp,
+        accepts_whatsapp: canal === 'whatsapp' && aceptaWhatsApp,
       },
       delivery:
         entrega === 'envio'
@@ -203,10 +248,7 @@ function FormularioCheckout({ product }: { product: Producto }) {
       pay_method: metodo,
       payment_plan: modalidad === 'anticipo' ? 'deposit' : 'full',
       expected_total: cotizacion.total,
-      // El bicolor no tiene campo propio: viaja como nota para el taller.
-      notes: p
-        ? `Rosas: ${p.textoRosas} · Papel: ${p.textoPapel} · Moño: ${p.textoMono}`.slice(0, 500)
-        : undefined,
+      notes: armarNotas() || undefined,
     }
 
     enCurso.current = true
@@ -219,8 +261,8 @@ function FormularioCheckout({ product }: { product: Producto }) {
         clienteNombre: nombre.trim(),
         clienteTelefono: telefono,
         clienteCorreo: correo.trim() || undefined,
-        productoNombre: product.nombre,
-        productoPiezas: product.piezas,
+        productoNombre: lineas.map((l) => (l.qty > 1 ? `${l.product.nombre} x${l.qty}` : l.product.nombre)).join(', '),
+        productoPiezas: lineas.reduce((suma, l) => suma + l.product.piezas * l.qty, 0),
         entrega,
         direccion: direccionCompleta,
         sucursalNombre: sucursalSeleccionada.nombre,
@@ -232,10 +274,12 @@ function FormularioCheckout({ product }: { product: Producto }) {
         dedicatoriaMensaje: p?.dedicatoria?.message,
       })
       navigate(`/confirmacion/${pedido.folio}?token=${encodeURIComponent(pedido.order_token)}`)
+      // El pedido ya existe: el carrito se vacía (un "Comprar ahora" no lo toca).
+      if (desdeCarrito) vaciar()
     } catch (err) {
       // Si falla, el servidor no guarda nada: se puede reintentar con el mismo formulario.
       // Si pey no confirmó una notificación, puede haber llegado: se avisa aparte.
-      if (metodo === 'push') espera.iniciar(segundosDeEspera(err))
+      espera.iniciar(segundosDeEspera(err))
       if (pushPudoLlegar(err)) setPushDudoso(true)
       else setErrorGeneral(mensajeError(err, 'No se pudo crear el pedido. Intenta de nuevo.'))
       if (isApiError(err) && (err.code === 'PRICE_CHANGED' || err.code === 'OUT_OF_STOCK')) recotizar()
@@ -280,12 +324,12 @@ function FormularioCheckout({ product }: { product: Producto }) {
             <Icon name={paso1Completado ? 'check_circle' : 'radio_button_checked'} className="text-[15px]" filled={paso1Completado} />
             1 Datos
           </span>
-          <span className="text-surface-variant">•</span>
+          <span aria-hidden="true" className="text-surface-variant">•</span>
           <span className={`flex items-center gap-1.5 ${paso2Completado ? 'text-tertiary' : 'text-on-surface-variant'}`}>
             <Icon name={paso2Completado ? 'check_circle' : 'radio_button_unchecked'} className="text-[15px]" filled={paso2Completado} />
             2 Entrega
           </span>
-          <span className="text-surface-variant">•</span>
+          <span aria-hidden="true" className="text-surface-variant">•</span>
           <span className={`flex items-center gap-1.5 ${paso3Completado ? 'text-primary' : 'text-on-surface-variant'}`}>
             <Icon name="radio_button_checked" className="text-[15px]" />
             3 Pago
@@ -295,6 +339,10 @@ function FormularioCheckout({ product }: { product: Producto }) {
 
       {/* Contenido Principal en 2 Columnas en lg: */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 md:px-8 pt-6">
+        <div className="mb-6 empty:hidden">
+          <AvisoDemo />
+        </div>
+
         {pushDudoso && (
           <div role="alert" className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[13px] font-semibold text-amber-900 shadow-xs">
             <p>
@@ -314,7 +362,7 @@ function FormularioCheckout({ product }: { product: Producto }) {
 
         {(errorGeneral || errorCotizacion) && (
           <div role="alert" className="mb-6 rounded-2xl bg-error-container p-4 text-[13px] font-semibold text-on-error-container shadow-xs">
-            <p>{errorGeneral ?? errorCotizacion}</p>
+            <p>{errorGeneral ?? `No pudimos calcular tu total. ${errorCotizacion}`}</p>
             {errorCotizacion && (
               <button type="button" onClick={recotizar} className="mt-1 underline">
                 Volver a calcular
@@ -326,33 +374,41 @@ function FormularioCheckout({ product }: { product: Producto }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* COLUMNA IZQUIERDA (lg:col-span-7): Resumen, Datos, Entrega y Pago */}
           <div className="flex flex-col gap-6 lg:col-span-7">
-            {/* 1. Resumen del Ramo con opción de cambiar */}
-            <section className="flex items-center justify-between rounded-2xl bg-surface-container-lowest p-4 shadow-sm ring-1 ring-surface-variant/60">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl bg-surface-container">
-                  {product.image_url ? (
-                    <img src={product.image_url} alt={product.nombre} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-[10px] text-on-surface-variant">Sin foto</div>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-headline text-base font-semibold text-on-surface truncate">
-                    {product.nombre}
-                  </h3>
-                  <p className="text-[12px] text-on-surface-variant">{product.piezas} Rosas Eternas</p>
-                  <p className="font-headline text-base font-bold text-primary mt-0.5">
-                    {pesos(cotizacion?.items[0]?.unit_price)} MXN
-                  </p>
-                </div>
+            {/* 1. Ramos del pedido con opción de cambiar */}
+            <section className="flex flex-col gap-3 rounded-2xl bg-surface-container-lowest p-4 shadow-sm ring-1 ring-surface-variant/60">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-headline text-base font-bold text-on-surface">
+                  {lineas.length > 1 || lineas[0].qty > 1 ? 'Tus ramos' : 'Tu ramo'}
+                </h2>
+                <Link
+                  to={desdeCarrito ? '/carrito' : '/tienda'}
+                  className="shrink-0 px-2 py-2 text-[12px] font-bold text-primary hover:underline"
+                >
+                  {desdeCarrito ? 'Editar carrito' : 'Cambiar ramo'}
+                </Link>
               </div>
-
-              <Link
-                to="/"
-                className="shrink-0 text-[12px] font-bold text-primary hover:underline px-2 py-1"
-              >
-                Cambiar ramo
-              </Link>
+              <ul className="flex flex-col gap-3">
+                {lineas.map((l, i) => (
+                  <li key={l.key} className="flex items-center gap-3.5">
+                    <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-surface-container">
+                      {l.product.image_url ? (
+                        <img src={l.product.image_url} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-[10px] text-on-surface-variant">Sin foto</div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-headline text-[15px] font-semibold text-on-surface">{l.product.nombre}</h3>
+                      <p className="text-[12px] text-on-surface-variant">
+                        {l.product.piezas} Rosas Eternas{l.qty > 1 ? ` · ${l.qty} piezas` : ''}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-right font-headline text-[15px] font-bold text-primary">
+                      {cotizacion?.items[i] ? `${pesos(cotizacion.items[i].line_total)} MXN` : '—'}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </section>
 
             {/* 2. Tus Datos */}
@@ -384,7 +440,7 @@ function FormularioCheckout({ product }: { product: Producto }) {
 
               <div>
                 <label htmlFor="ck-2" className="text-[11px] font-bold text-on-surface-variant">
-                  WhatsApp (con clave lada):
+                  Celular a 10 dígitos (con clave lada):
                 </label>
                 <div className="mt-1 flex items-center rounded-xl bg-surface-container-low px-3.5 py-2.5 ring-1 ring-surface-variant/70">
                   <span className="text-[12px] font-bold text-on-surface-variant mr-1.5">+52</span>
@@ -424,17 +480,96 @@ function FormularioCheckout({ product }: { product: Producto }) {
                 />
               </div>
 
-              <label className="flex items-start gap-2.5 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={aceptaWhatsApp}
-                  onChange={(e) => setAceptaWhatsApp(e.target.checked)}
-                  className="mt-1 h-4 w-4 rounded text-primary focus:ring-primary"
+              <fieldset className="flex flex-col gap-2 pt-1">
+                <legend className="text-[11px] font-bold text-on-surface-variant">¿Por dónde te escribimos sobre tu pedido?</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ['whatsapp', 'chat', 'WhatsApp'],
+                      ['messenger', 'forum', 'Messenger'],
+                    ] as const
+                  ).map(([valor, icono, texto]) => (
+                    <label
+                      key={valor}
+                      className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-[13px] font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
+                        canal === valor ? 'bg-secondary-container/30 ring-2 ring-primary' : 'bg-surface-container-low ring-1 ring-surface-variant/60'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="canal-contacto"
+                        value={valor}
+                        checked={canal === valor}
+                        onChange={() => setCanal(valor)}
+                        className="size-4 accent-primary"
+                      />
+                      <Icon name={icono} className="text-[18px] text-primary" />
+                      {texto}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              {canal === 'messenger' ? (
+                <div>
+                  <label htmlFor="ck-msn" className="text-[11px] font-bold text-on-surface-variant">
+                    Tu usuario o enlace de Messenger:
+                  </label>
+                  <input
+                    id="ck-msn"
+                    type="text"
+                    name="messenger"
+                    autoComplete="off"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    maxLength={100}
+                    required
+                    aria-invalid={tocadoMessenger && messenger.trim().length < 3 ? true : undefined}
+                    aria-describedby={tocadoMessenger && messenger.trim().length < 3 ? 'ck-msn-error' : undefined}
+                    value={messenger}
+                    onChange={(e) => setMessenger(e.target.value)}
+                    onBlur={() => setTocadoMessenger(true)}
+                    placeholder="Ej. m.me/tunombre"
+                    className="mt-1 w-full rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[13px] text-on-surface ring-1 ring-surface-variant/70 outline-none focus:ring-2 focus:ring-primary"
+                  />
+                  {tocadoMessenger && messenger.trim().length < 3 && (
+                    <p id="ck-msn-error" className="mt-1 text-[11px] font-bold text-error">
+                      Escribe tu usuario o enlace de Messenger.
+                    </p>
+                  )}
+                  <p className="mt-1 text-[11px] text-on-surface-variant">
+                    El celular sigue siendo necesario para tu folio y el cobro CoDi.
+                  </p>
+                </div>
+              ) : (
+                <label className="flex items-start gap-2.5 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={aceptaWhatsApp}
+                    onChange={(e) => setAceptaWhatsApp(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded text-primary focus:ring-primary"
+                  />
+                  <span className="text-[11px] text-on-surface-variant leading-relaxed">
+                    Acepto recibir mensajes de WhatsApp sobre mi pedido (únicamente notificaciones sobre el estado de confección y llegada del chofer).
+                  </span>
+                </label>
+              )}
+
+              <div>
+                <label htmlFor="ck-notas" className="text-[11px] font-bold text-on-surface-variant">
+                  Notas para el atelier (opcional):
+                </label>
+                <textarea
+                  id="ck-notas"
+                  name="notas"
+                  rows={2}
+                  maxLength={250}
+                  value={notasCliente}
+                  onChange={(e) => setNotasCliente(e.target.value)}
+                  placeholder="Ej. Entregar después de las 5 pm, es sorpresa"
+                  className="mt-1 w-full resize-none rounded-xl bg-surface-container-low px-3.5 py-2.5 text-[13px] text-on-surface ring-1 ring-surface-variant/70 outline-none focus:ring-2 focus:ring-primary"
                 />
-                <span className="text-[11px] text-on-surface-variant leading-relaxed">
-                  Acepto recibir mensajes de WhatsApp sobre mi pedido (únicamente notificaciones sobre el estado de confección y llegada del chofer).
-                </span>
-              </label>
+              </div>
 
               <p className="text-[11px] text-on-surface-variant/80 border-t border-surface-variant/40 pt-2">
                 🔒 Tu nombre y teléfono van en tu folio para que el atelier te identifique sin necesidad de crear cuenta ni contraseña.
@@ -674,16 +809,24 @@ function FormularioCheckout({ product }: { product: Producto }) {
               </h3>
 
               <div className="space-y-2 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <span className="text-on-surface-variant">{product.nombre}</span>
-                  <span className="shrink-0 font-semibold">{pesos(precioProducto)} MXN</span>
-                </div>
-                {extras.map((extra) => (
-                  <div key={extra.key} className="flex justify-between gap-3 text-[12px]">
-                    <span className="text-on-surface-variant">+ {extra.name}</span>
-                    <span className="shrink-0 font-semibold">{pesos(extra.line_total)} MXN</span>
+                {cotizacion?.items.map((item, i) => (
+                  <div key={`${item.name}-${i}`} className="space-y-1">
+                    <div className="flex justify-between gap-3">
+                      <span className="text-on-surface-variant">
+                        {item.name}
+                        {item.qty > 1 ? ` x${item.qty}` : ''}
+                      </span>
+                      <span className="shrink-0 font-semibold">{pesos(item.line_total)} MXN</span>
+                    </div>
+                    {item.extras.map((extra) => (
+                      <div key={extra.key} className="flex justify-between gap-3 text-[12px]">
+                        <span className="text-on-surface-variant">+ {extra.name}</span>
+                        <span className="shrink-0 font-semibold">{pesos(extra.line_total)} MXN</span>
+                      </div>
+                    ))}
                   </div>
                 ))}
+                {!cotizacion && !errorCotizacion && <Cargando texto="Calculando tu total..." />}
                 <div className="flex justify-between">
                   <span className="text-on-surface-variant">Envío:</span>
                   <span className="font-semibold">
@@ -732,16 +875,18 @@ function FormularioCheckout({ product }: { product: Producto }) {
               <div className="hidden lg:flex flex-col gap-2">
                 <button
                   type="button"
-                  disabled={creando || !cotizacion || pushEnEspera}
+                  disabled={creando || !cotizacion || pushEnEspera || !enLinea}
                   onClick={() => handleConfirmarPedido()}
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
                 >
                   <Icon name={creando ? 'sync' : 'check'} className={`text-[18px] ${creando ? 'animate-spin' : ''}`} />
                   {creando
                     ? 'Creando tu pedido...'
-                    : pushEnEspera
-                      ? `Espera ${espera.texto} para notificar`
-                      : 'Confirmar y pagar con CoDi'}
+                    : !enLinea
+                      ? 'Sin conexión'
+                      : pushEnEspera
+                        ? `Espera ${espera.texto} para intentar de nuevo`
+                        : 'Confirmar y pagar con CoDi'}
                 </button>
                 <p className="text-center text-[10px] text-on-surface-variant">
                   Al confirmar se genera tu folio y el cobro CoDi. El pedido se paga cuando tu banco lo confirma.
@@ -761,12 +906,12 @@ function FormularioCheckout({ product }: { product: Producto }) {
           </div>
           <button
             type="button"
-            disabled={creando || !cotizacion || pushEnEspera}
+            disabled={creando || !cotizacion || pushEnEspera || !enLinea}
             onClick={() => handleConfirmarPedido()}
             className="flex-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
           >
             <Icon name={creando ? 'sync' : 'check'} className={`text-[17px] ${creando ? 'animate-spin' : ''}`} />
-            {creando ? 'Creando...' : pushEnEspera ? `Espera ${espera.texto}` : 'Confirmar pedido'}
+            {creando ? 'Creando...' : !enLinea ? 'Sin conexión' : pushEnEspera ? `Espera ${espera.texto}` : 'Confirmar pedido'}
           </button>
         </div>
       </div>

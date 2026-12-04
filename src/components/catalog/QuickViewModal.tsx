@@ -12,6 +12,8 @@ type QuickViewModalProps = {
   onDelivery: (choice: MetodoEntrega | null) => void
   onClose: () => void
   onBuy: (product: Producto, delivery: MetodoEntrega) => void
+  onAdd: (product: Producto) => void
+  enCarrito?: number
 }
 
 export function QuickViewModal({
@@ -20,6 +22,8 @@ export function QuickViewModal({
   onDelivery,
   onClose,
   onBuy,
+  onAdd,
+  enCarrito = 0,
 }: QuickViewModalProps) {
   const { isFavorite, toggleFavorite } = useFavorites()
   const fav = isFavorite(product.id)
@@ -50,7 +54,7 @@ export function QuickViewModal({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Cerrar vista rápida"
+          aria-label="Cerrar detalle"
           className="absolute top-4 right-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-variant transition-all"
         >
           <Icon name="close" className="text-[20px]" />
@@ -170,14 +174,24 @@ export function QuickViewModal({
                 Avísame por WhatsApp
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleComprar}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] transition-all"
-              >
-                <Icon name="shopping_bag" className="text-[18px]" />
-                Comprar Ahora
-              </button>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={handleComprar}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] transition-all"
+                >
+                  <Icon name="bolt" className="text-[18px]" />
+                  Comprar Ahora
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAdd(product)}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-primary px-4 py-2.5 text-[13px] font-bold text-primary hover:bg-primary/5 active:scale-[0.98] transition-all"
+                >
+                  <Icon name="add_shopping_cart" className="text-[18px]" />
+                  {enCarrito > 0 ? `Agregar otro (${enCarrito} en tu carrito)` : 'Agregar al carrito'}
+                </button>
+              </div>
             )}
           </div>
         </div>

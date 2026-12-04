@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { Icon } from '../components/ui/Icon'
+import { Cargando, ErrorBloque, Vacio } from '../components/ui/Estados'
 import { formatMxn } from '../lib/format'
 import { buscarMiPedido, misPedidos, type PedidoDispositivo } from '../lib/misPedidos'
 import { waUrl } from '../lib/whatsapp'
@@ -280,12 +281,14 @@ export function PedidosPage() {
               </div>
 
               {pedidosLocales.length === 0 ? (
-                <div className="rounded-3xl bg-surface-container-lowest p-6 text-center ring-1 ring-surface-variant/60 shadow-xs">
-                  <p className="text-[13px] text-on-surface-variant">
-                    No tienes pedidos registrados en este navegador aún. Cuando realices un encargo, aparecerá aquí automáticamente.
-                  </p>
+                <div className="flex flex-col items-center gap-3">
+                  <Vacio
+                    icono="all_inbox"
+                    titulo="Aún no tienes pedidos aquí"
+                    texto="Cuando hagas un encargo desde este navegador, aparecerá aquí automáticamente."
+                  />
                   <Link
-                    to="/"
+                    to="/tienda"
                     className="mt-4 inline-flex min-h-10 items-center justify-center rounded-xl bg-primary px-5 text-[12px] font-bold text-on-primary shadow-xs"
                   >
                     Ver Catálogo Floral
@@ -346,18 +349,15 @@ function DetallePedido({ token, local, onCerrar }: DetallePedidoProps) {
 
   if (!pedido) {
     return (
-      <div className="rounded-3xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
-        <p role={error ? 'alert' : 'status'} className="text-[13px] text-on-surface-variant">{error ?? 'Consultando tu pedido...'}</p>
-        <div className="mt-4 flex justify-center gap-3">
-          {error && (
-            <button type="button" onClick={refrescar} className="rounded-xl bg-primary px-4 py-2 text-[12px] font-bold text-on-primary">
-              Reintentar
-            </button>
-          )}
-          <button type="button" onClick={onCerrar} className="rounded-xl bg-surface-container px-4 py-2 text-[12px] font-bold text-on-surface">
-            Consultar otro folio
-          </button>
-        </div>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-4 rounded-3xl bg-surface-container-lowest p-6 shadow-sm ring-1 ring-surface-variant/60">
+        {error ? (
+          <ErrorBloque mensaje={`No pudimos consultar tu pedido. ${error}`} onReintentar={refrescar} />
+        ) : (
+          <Cargando texto="Consultando tu pedido..." />
+        )}
+        <button type="button" onClick={onCerrar} className="min-h-11 rounded-xl bg-surface-container px-4 py-2 text-[12px] font-bold text-on-surface">
+          Consultar otro folio
+        </button>
       </div>
     )
   }
@@ -462,8 +462,8 @@ function DetallePedido({ token, local, onCerrar }: DetallePedidoProps) {
                     <h4 className="font-bold text-on-surface text-[13px] border-b border-surface-variant/40 pb-1.5">
                       Detalles del Encargo
                     </h4>
-                    {pedido.items.map((item) => (
-                      <div key={item.name} className="flex justify-between gap-3">
+                    {pedido.items.map((item, i) => (
+                      <div key={`${item.name}-${i}`} className="flex justify-between gap-3">
                         <span className="text-on-surface-variant">Ramo:</span>
                         <span className="text-right font-bold text-on-surface">
                           {item.name}

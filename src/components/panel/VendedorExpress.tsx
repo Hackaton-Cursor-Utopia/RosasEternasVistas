@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { Cargando, ErrorBloque, Vacio } from '../ui/Estados'
 import { CobroVentaModal } from './CobroVentaModal'
 import { SUCURSALES } from '../../lib/atelier'
 import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
@@ -397,19 +398,13 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
         </div>
 
         {(errorInventario || errorCatalogos) && (
-          <div role="alert" className="rounded-2xl bg-error-container p-4 text-[12px] font-semibold text-on-error-container">
-            <p>{errorInventario ?? errorCatalogos}</p>
-            <button
-              type="button"
-              onClick={() => {
-                cargarInventario()
-                recargarCatalogos()
-              }}
-              className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-on-primary"
-            >
-              Reintentar
-            </button>
-          </div>
+          <ErrorBloque
+            mensaje={`No se pudo cargar la información de Toma Rápida. ${errorInventario ?? errorCatalogos}`}
+            onReintentar={() => {
+              cargarInventario()
+              recargarCatalogos()
+            }}
+          />
         )}
 
         {/* AVISO DE VENTA REGISTRADA */}
@@ -460,22 +455,18 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
               Elige el ramo físico de vitrina para cobrarlo inmediatamente con el código QR:
             </p>
 
-            {ramosExistencia.length === 0 && (
-              <p className="rounded-xl bg-surface-container-low p-4 text-center text-[12px] text-on-surface-variant">
-                {catalogoTaller !== null ? (
-                  'No hay ramos con existencias.'
-                ) : errorInventario ? (
-                  <>
-                    No se pudo cargar el inventario.{' '}
-                    <button type="button" onClick={cargarInventario} className="font-bold text-primary underline">
-                      Reintentar
-                    </button>
-                  </>
-                ) : (
-                  'Cargando inventario...'
-                )}
-              </p>
-            )}
+            {ramosExistencia.length === 0 &&
+              (catalogoTaller !== null ? (
+                <Vacio
+                  icono="inventory_2"
+                  titulo="No hay ramos con existencias"
+                  texto="Registra una venta por encargo o agrega ramos al inventario para venderlos desde aquí."
+                />
+              ) : errorInventario ? (
+                <ErrorBloque mensaje="No se pudo cargar el inventario." onReintentar={cargarInventario} />
+              ) : (
+                <Cargando texto="Cargando inventario..." />
+              ))}
 
             {/* Cuadrícula de Ramos en Existencia */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1079,15 +1070,9 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
             </div>
 
             {(errorVenta || errorCotizacion) && (
-              <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
-                <p>{errorVenta ?? errorCotizacion}</p>
-                {errorCotizacion && (
-                  <button type="button" onClick={recotizar} className="mt-1 underline">
-                    Volver a calcular
-                  </button>
-                )}
-              </div>
+              <ErrorBloque mensaje={(errorVenta ?? errorCotizacion)!} onReintentar={errorCotizacion && !errorVenta ? recotizar : undefined} />
             )}
+            {cotizando && !errorCotizacion && !errorVenta && <Cargando texto="Calculando el total..." />}
 
             {/* BOTONES DE ACCIÓN: cobrar con QR o registrar sin cobro */}
             {venta ? (

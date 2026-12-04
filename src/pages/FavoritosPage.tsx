@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { ProductCard } from '../components/catalog/ProductCard'
+import { Cargando, ErrorBloque } from '../components/ui/Estados'
 import { Icon } from '../components/ui/Icon'
+import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useCheckout } from '../context/CheckoutContext'
 import { useNavigate } from 'react-router-dom'
@@ -16,6 +18,7 @@ export function FavoritosPage() {
   const navigate = useNavigate()
   const { favorites } = useFavorites()
   const { startCheckout } = useCheckout()
+  const { agregar, cantidadDe } = useCart()
   const [deliveryById, setDeliveryById] = useState<Record<string, MetodoEntrega | null>>({})
   const [modalProduct, setModalProduct] = useState<Producto | null>(null)
   const [modalChoice, setModalChoice] = useState<MetodoEntrega>('envio')
@@ -77,18 +80,11 @@ ${ramosFavoritos
           )}
         </div>
 
-        {error && (
-          <div role="alert" className="rounded-2xl bg-error-container p-4 text-center text-[13px] font-semibold text-on-error-container">
-            {error}{' '}
-            <button type="button" onClick={() => void recargar()} className="underline">
-              Reintentar
-            </button>
-          </div>
-        )}
+        {error && <ErrorBloque mensaje={`No pudimos cargar tus favoritos. ${error}`} onReintentar={() => void recargar()} />}
 
         {/* Estado Vacío o Cuadrícula */}
         {loading ? (
-          <p role="status" className="text-center text-[13px] text-on-surface-variant">Cargando tus favoritos...</p>
+          <Cargando texto="Cargando tus favoritos..." />
         ) : error ? null : ramosFavoritos.length === 0 ? (
           <div className="mx-auto max-w-md w-full rounded-2xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-secondary-container/30 text-primary">
@@ -101,7 +97,7 @@ ${ramosFavoritos
               Toca el corazón en cualquier ramo para guardarlo aquí y revisarlo cuando quieras.
             </p>
             <Link
-              to="/"
+              to="/tienda"
               className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 text-[13px] font-bold text-on-primary shadow-sm hover:opacity-95"
             >
               Explorar el Catálogo
@@ -118,6 +114,10 @@ ${ramosFavoritos
                   setDeliveryById((current) => ({ ...current, [product.id]: choice }))
                 }
                 onBuy={() => onBuy(product)}
+                onAdd={() => {
+                  if (agregar(product) === 'agregado') navigate('/carrito')
+                }}
+                enCarrito={cantidadDe(product.id)}
               />
             ))}
           </div>

@@ -1,6 +1,7 @@
 import { api } from './client'
 import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
+import { asProducto, obtenerProductosMemoria } from './products'
 import {
   consultarPedidoDemo,
   cotizarDemo,
@@ -13,6 +14,7 @@ import type {
   Cotizacion,
   EntregaVenta,
   PedidoTienda,
+  Producto,
   RenglonVenta,
   TipoEntregaApi,
 } from '../types/models'
@@ -92,4 +94,73 @@ export async function reintentarPagoTienda(token: string, metodo: MetodoTienda):
     headers: cabeceraIdempotencia(claveReutilizable(ambito, cuerpo)),
   })
   liberarClave(ambito)
+}
+
+interface ProductoTiendaApi {
+  id: number
+  name: string
+  description: string
+  category: string
+  pieces: number
+  color: string | null
+  badge: string | null
+  image_url: string | null
+  price: string
+  is_seasonal: boolean
+  available: boolean
+}
+
+/**
+ * Catálogo público: solo arreglos activos y con existencias (`GET /api/shop/products`).
+ * Ese endpoint no trae ocasión ni colección: se toman, solo para los filtros, de
+ * `GET /api/products` (público, sin sesión). Si esa segunda consulta falla, el catálogo
+ * se muestra igual, sin filtros. Ambas peticiones van sin cookies para que el service
+ * worker pueda guardarlas sin mezclar datos de una sesión del panel.
+ */
+export async function fetchCatalogoTienda(): Promise<Producto[]> {
+  if (USE_MOCKS) {
+    await new Promise((r) => setTimeout(r, 60))
+    return obtenerProductosMemoria().filter((p) => p.estado === 'activo' && p.stock > 0)
+  }
+  const sinSesion = { credentials: 'omit' } as const
+  const [tienda, meta] = await Promise.all([
+    api.get<{ items: ProductoTiendaApi[] }>('/shop/products', sinSesion),
+    api
+      .get<unknown>('/products', sinSesion)
+      .then((r) => {
+        const filas = Array.isArray(r) ? r : ((r as { datos?: unknown[] } | null)?.datos ?? [])
+        return filas.map((f) => asProducto(f as Record<string, unknown>))
+      })
+      .catch(() => [] as Producto[]),
+  ])
+  const extra = new Map(meta.map((p) => [p.id, p]))
+  return tienda.items
+    .filter((i) => i.available !== false)
+    .map((i) => {
+      const e = extra.get(String(i.id))
+      return {
+        id: String(i.id),
+        sku: e?.sku ?? '',
+        nombre: i.name,
+        descripcion: i.description,
+        tipo: 'arreglo' as const,
+        categoria: i.category,
+        ocasion: e?.ocasion ?? '',
+        coleccion: e?.coleccion ?? '',
+        color: i.color ?? undefined,
+        piezas: i.pieces,
+        // El servidor solo dice "hay"; la cifra exacta (para "últimas piezas") viene del inventario público.
+        stock: e && e.stock > 0 ? e.stock : 10,
+        badge: i.badge ?? undefined,
+        image_url: i.image_url,
+        estado: 'activo' as const,
+        precioUnitario: Number(i.price),
+        montoAnticipo: 0,
+        tasaIva: e?.tasaIva ?? 0.16,
+        ivaIncluido: true,
+        creadoEn: e?.creadoEn ?? '',
+        actualizadoEn: e?.actualizadoEn ?? '',
+        esTemporada: i.is_seasonal,
+      }
+    })
 }

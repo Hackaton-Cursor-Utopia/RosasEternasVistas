@@ -1,0 +1,24 @@
+{
+  "name": "Dulce Eternidad · Rosas eternas CDMX",
+  "short_name": "Dulce Eternidad",
+  "description": "Ramos de rosas eternas hechos a mano en CDMX. Elige, arma tu ramo y paga con CoDi.",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "id": "/tienda",
+  "start_url": "/tienda",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f9f9f6",
+  "theme_color": "#7c2343",
+  "categories": ["shopping", "lifestyle"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Mi carrito", "url": "/carrito", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Mi pedido", "url": "/pedidos", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

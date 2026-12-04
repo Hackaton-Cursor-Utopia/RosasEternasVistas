@@ -70,7 +70,7 @@ export function ConfirmacionPage() {
               Mis pedidos
             </Link>
             <Link
-              to="/"
+              to="/tienda"
               className="flex min-h-11 items-center justify-center rounded-xl bg-surface-container px-4 text-[13px] font-semibold text-on-surface hover:bg-surface-variant"
             >
               Volver a la tienda
@@ -116,7 +116,7 @@ export function ConfirmacionPage() {
       {/* Cabecera limpia */}
       <header className="border-b border-surface-variant/40 bg-surface/90 pt-safe backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4">
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/tienda" className="flex items-center gap-2">
             <img src={ATELIER.logoUrl} alt="Dulce Eternidad" className="h-7 w-auto object-contain" />
             <span className="font-headline text-lg font-bold text-primary">Dulce Eternidad</span>
           </Link>
@@ -192,8 +192,8 @@ export function ConfirmacionPage() {
             Resumen del Encargo
           </h2>
           <div className="space-y-1.5 text-[12px]">
-            {pedido.items.map((item) => (
-              <div key={item.name} className="flex justify-between gap-3">
+            {pedido.items.map((item, i) => (
+              <div key={`${item.name}-${i}`} className="flex justify-between gap-3">
                 <span className="text-on-surface-variant">
                   {item.name}
                   {item.qty > 1 ? ` x${item.qty}` : ''}
@@ -277,7 +277,7 @@ export function ConfirmacionPage() {
               </div>
               {ticket.clienteTelefono && (
                 <div className="flex justify-between">
-                  <span className="text-on-surface-variant">WhatsApp Registrado:</span>
+                  <span className="text-on-surface-variant">Celular registrado:</span>
                   <span className="font-mono font-semibold text-on-surface">+{ticket.clienteTelefono}</span>
                 </div>
               )}
@@ -352,7 +352,7 @@ export function ConfirmacionPage() {
 
           {/* Volver a la tienda */}
           <Link
-            to="/"
+            to="/tienda"
             className="text-center text-[12px] font-semibold text-on-surface-variant hover:text-primary py-2"
           >
             Volver a la tienda

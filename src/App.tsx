@@ -1,7 +1,10 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AvisoSinConexion } from './components/ui/AvisoSinConexion'
+import { CartProvider } from './context/CartContext'
 import { CheckoutProvider } from './context/CheckoutContext'
 import { FavoritesProvider } from './context/FavoritesContext'
+import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { ConfirmacionPage } from './pages/ConfirmacionPage'
@@ -11,6 +14,7 @@ import { PersonalizarPage } from './pages/PersonalizarPage'
 
 const TITULOS: Array<[string, string]> = [
   ['/personalizar', 'Taller 3D'],
+  ['/carrito', 'Mi carrito'],
   ['/favoritos', 'Mis favoritos'],
   ['/pedidos', 'Mi pedido'],
   ['/checkout', 'Finalizar pedido'],
@@ -27,23 +31,34 @@ function TituloDePagina() {
   return null
 }
 
+function PortadaATienda() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/tienda', search }} replace />
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <TituloDePagina />
       <FavoritesProvider>
+        <CartProvider>
         <CheckoutProvider>
           <Routes>
-            <Route path="/" element={<CatalogPage />} />
+            {/* La tienda vive en /tienda; la portada (/) lleva ahí conservando los filtros del enlace. */}
+            <Route path="/" element={<PortadaATienda />} />
+            <Route path="/tienda" element={<CatalogPage />} />
+            <Route path="/carrito" element={<CartPage />} />
             <Route path="/personalizar" element={<PersonalizarPage />} />
             <Route path="/favoritos" element={<FavoritosPage />} />
             <Route path="/pedidos" element={<PedidosPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/confirmacion/:folio" element={<ConfirmacionPage />} />
-            {/* Redirección por defecto al catálogo */}
-            <Route path="*" element={<CatalogPage />} />
+            {/* Cualquier otra dirección lleva al catálogo */}
+            <Route path="*" element={<Navigate to="/tienda" replace />} />
           </Routes>
+          <AvisoSinConexion />
         </CheckoutProvider>
+        </CartProvider>
       </FavoritesProvider>
     </BrowserRouter>
   )

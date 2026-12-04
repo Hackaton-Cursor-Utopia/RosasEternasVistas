@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchProductos } from '../api/products'
+import { fetchCatalogoTienda } from '../api/shop'
 import { isApiError, isNetworkError } from '../api/client'
 import type { Producto } from '../types/models'
 
@@ -52,9 +52,8 @@ export function useCatalog() {
     setLoading(true)
     setError(null)
     try {
-      const datos = await fetchProductos()
-      // Con sesión del equipo el servidor incluye los inactivos: la tienda no los muestra.
-      setProductos(datos.filter((p) => p.estado !== 'inactivo'))
+      // Solo arreglos activos y con existencias; la sesión del panel no cambia lo que ve la tienda.
+      setProductos(await fetchCatalogoTienda())
     } catch (err) {
       if (isNetworkError(err) || isApiError(err)) {
         setError(err.message)

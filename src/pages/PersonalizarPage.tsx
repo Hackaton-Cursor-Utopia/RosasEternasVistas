@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { Icon } from '../components/ui/Icon'
+import { Cargando, ErrorBloque } from '../components/ui/Estados'
 import { BouquetCanvas } from '../components/canvas/BouquetCanvas'
+import { useCart } from '../context/CartContext'
 import { useCheckout } from '../context/CheckoutContext'
 import { opcionesActivas, type ItemCatalogo } from '../api/catalogos'
 import { useCatalogos } from '../hooks/useCatalogos'
@@ -29,7 +31,9 @@ function opcionesDeColor(lista: ItemCatalogo[] | undefined): Opcion[] {
 export function PersonalizarPage() {
   const navigate = useNavigate()
   const { startCheckout } = useCheckout()
-  const { catalogos, error: errorCatalogos, recargar } = useCatalogos()
+  const { catalogos, error: errorCatalogos, recargar } = useCatalogos(true)
+  const { agregar } = useCart()
+  const [errorCarrito, setErrorCarrito] = useState<string | null>(null)
 
   // 1. Cantidad de rosas
   const [rosas, setRosas] = useState<Cantidad>(12)
@@ -135,8 +139,8 @@ export function PersonalizarPage() {
   }
 
   // Generar producto virtual personalizado para el Checkout
-  const handleContinuarCheckout = () => {
-    if (!cotizacion) return
+  const armarProducto = (): Producto | null => {
+    if (!cotizacion) return null
     const extrasTexto =
       extrasSeleccionados.length > 0
         ? extrasSeleccionados.map(nombreExtra).join(', ')
@@ -184,8 +188,25 @@ export function PersonalizarPage() {
       },
     }
 
-    startCheckout(productoPersonalizado, entrega)
+    return productoPersonalizado
+  }
+
+  const handleContinuarCheckout = () => {
+    const producto = armarProducto()
+    if (!producto) return
+    startCheckout(producto, entrega)
     navigate('/checkout')
+  }
+
+  const handleAgregarCarrito = () => {
+    const producto = armarProducto()
+    if (!producto) return
+    if (agregar(producto) === 'lleno') {
+      setErrorCarrito('Tu carrito está lleno (20 ramos distintos). Finaliza ese pedido para agregar más.')
+      return
+    }
+    setErrorCarrito(null)
+    navigate('/carrito')
   }
 
   const mensajeWhatsApp = `🌸 *Cotización Ramo Personalizado - Atelier 3D CDMX*
@@ -206,14 +227,11 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
   if (!catalogos) {
     return (
       <AppShell kicker="Taller 3D" showFab={false}>
-        <div className="rounded-3xl bg-surface-container-lowest p-8 text-center shadow-sm ring-1 ring-surface-variant/60">
-          <p className="text-[13px] text-on-surface-variant">
-            {errorCatalogos ?? 'Cargando las opciones del taller...'}
-          </p>
-          {errorCatalogos && (
-            <button type="button" onClick={recargar} className="mt-4 min-h-11 rounded-xl bg-primary px-6 text-[13px] font-bold text-on-primary">
-              Reintentar
-            </button>
+        <div className="mx-auto w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-sm ring-1 ring-surface-variant/60">
+          {errorCatalogos ? (
+            <ErrorBloque mensaje={`No pudimos cargar las opciones del Taller. ${errorCatalogos}`} onReintentar={recargar} />
+          ) : (
+            <Cargando texto="Preparando el Taller 3D..." />
           )}
         </div>
       </AppShell>
@@ -730,6 +748,12 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
                 </div>
               )}
 
+              {errorCarrito && (
+                <div role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                  {errorCarrito}
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-surface-variant/40">
                 <button
                   type="button"
@@ -739,6 +763,16 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
                 >
                   <Icon name="arrow_forward" className="text-[18px]" />
                   Continuar al Checkout
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleAgregarCarrito}
+                  disabled={!cotizacion}
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-primary px-4 py-3 text-[13px] font-bold text-primary hover:bg-primary/5 active:scale-[0.98] disabled:opacity-60 transition-all"
+                >
+                  <Icon name="add_shopping_cart" className="text-[18px]" />
+                  Agregar al carrito
                 </button>
 
                 <a

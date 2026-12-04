@@ -10,6 +10,9 @@ type ProductCardProps = {
   delivery: MetodoEntrega | null
   onDelivery: (choice: MetodoEntrega | null) => void
   onBuy: () => void
+  onAdd: () => void
+  /** Piezas de este ramo que ya están en el carrito. */
+  enCarrito?: number
   onQuickView?: (product: Producto) => void
 }
 
@@ -26,6 +29,8 @@ export function ProductCard({
   delivery,
   onDelivery,
   onBuy,
+  onAdd,
+  enCarrito = 0,
   onQuickView,
 }: ProductCardProps) {
   const { isFavorite, toggleFavorite } = useFavorites()
@@ -177,14 +182,24 @@ export function ProductCard({
               Avísame por WhatsApp
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onBuy}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[14px] font-bold text-on-primary shadow-sm hover:opacity-95 active:scale-[0.98] transition-all"
-            >
-              <Icon name="shopping_bag" className="text-[18px]" />
-              Comprar Ahora • {formatMxn(product.precioUnitario)} MXN
-            </button>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={onBuy}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[14px] font-bold text-on-primary shadow-sm hover:opacity-95 active:scale-[0.98] transition-all"
+              >
+                <Icon name="bolt" className="text-[18px]" />
+                Comprar Ahora • {formatMxn(product.precioUnitario)} MXN
+              </button>
+              <button
+                type="button"
+                onClick={onAdd}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-primary px-4 py-2 text-[13px] font-bold text-primary hover:bg-primary/5 active:scale-[0.98] transition-all"
+              >
+                <Icon name="add_shopping_cart" className="text-[18px]" />
+                {enCarrito > 0 ? `Agregar otro (${enCarrito} en tu carrito)` : 'Agregar al carrito'}
+              </button>
+            </div>
           )}
         </div>
       </div>

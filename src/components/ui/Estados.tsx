@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 export function Cargando({ texto = 'Cargando...' }: { texto?: string }) {
   return (
     <p role="status" className="flex items-center justify-center gap-2 py-10 text-[13px] font-semibold text-on-surface-variant">
-      <Icon name="sync" className="animate-spin text-[18px]" />
+      <Icon name="sync" className="animate-spin motion-reduce:[animation-duration:6s] text-[18px]" />
       {texto}
     </p>
   )

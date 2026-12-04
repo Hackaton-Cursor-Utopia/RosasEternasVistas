@@ -71,7 +71,7 @@ export async function actualizarProducto(id: string, cambios: CambiosProducto): 
   return asProducto(payload)
 }
 
-function asProducto(raw: Record<string, unknown>): Producto {
+export function asProducto(raw: Record<string, unknown>): Producto {
   const precio = Number(raw.precioUnitario ?? raw.precio_unitario ?? raw.precio ?? 0)
   const anticipo = Number(raw.montoAnticipo ?? raw.monto_anticipo ?? 0)
   return {

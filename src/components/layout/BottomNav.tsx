@@ -1,15 +1,18 @@
 import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { useFavorites } from '../../context/FavoritesContext'
+import { useCart } from '../../context/CartContext'
 
 /** `recargar`: desde el panel (otra entrada de Vite) los enlaces deben cargar la tienda. */
 export function BottomNav({ recargar = false }: { recargar?: boolean }) {
   const { count } = useFavorites()
+  const { cuenta: enCarrito } = useCart()
 
   const ITEMS = [
-    { to: '/', label: 'Catálogo', icon: 'local_florist', end: true, badge: 0 },
-    { to: '/personalizar', label: 'Personalizar', icon: 'palette', end: false, badge: 0 },
+    { to: '/tienda', label: 'Catálogo', icon: 'local_florist', end: false, badge: 0 },
+    { to: '/personalizar', label: 'Taller', icon: 'palette', end: false, badge: 0 },
     { to: '/favoritos', label: 'Favoritos', icon: 'favorite', end: false, badge: count },
+    { to: '/carrito', label: 'Carrito', icon: 'shopping_bag', end: false, badge: enCarrito },
     { to: '/pedidos', label: 'Mi pedido', icon: 'all_inbox', end: false, badge: 0 },
   ] as const
 
@@ -23,7 +26,7 @@ export function BottomNav({ recargar = false }: { recargar?: boolean }) {
             reloadDocument={recargar}
             end={item.end}
             className={({ isActive }) =>
-              `relative flex h-12 w-16 flex-col items-center justify-center gap-0.5 transition-all ${
+              `relative flex h-12 w-14 flex-col items-center justify-center gap-0.5 transition-all ${
                 isActive ? 'font-bold text-primary' : 'text-on-surface-variant hover:text-on-surface'
               }`
             }

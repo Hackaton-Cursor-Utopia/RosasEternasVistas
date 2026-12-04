@@ -92,11 +92,15 @@ function getMockCatalogos(): CatalogosAgrupados {
   }
 }
 
-export async function fetchCatalogos(): Promise<CatalogosAgrupados> {
+/**
+ * `publico`: lo que ve la tienda, sin la sesión del panel. Esa petición (sin cookies) es la
+ * única que el service worker guarda para verla sin conexión.
+ */
+export async function fetchCatalogos(publico = false): Promise<CatalogosAgrupados> {
   if (USE_MOCKS) {
     return getMockCatalogos()
   }
-  return api.get<CatalogosAgrupados>('/catalogos')
+  return api.get<CatalogosAgrupados>('/catalogos', publico ? { credentials: 'omit' } : undefined)
 }
 
 /** Con sesión el servidor también manda las opciones pausadas: no se ofrecen. */
