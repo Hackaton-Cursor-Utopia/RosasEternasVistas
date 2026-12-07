@@ -41,8 +41,14 @@ function useTextoConEspera(valor: string, ms = 300) {
   return texto
 }
 
-export function ClientesSaldos() {
-  const [pestana, setPestana] = useState<Pestana>('pending')
+type ClientesSaldosProps = {
+  /** Modo Vender ("Cobrar saldos"): solo los clientes que todavía deben, sin la pestaña de liquidados. */
+  soloPendientes?: boolean
+}
+
+export function ClientesSaldos({ soloPendientes = false }: ClientesSaldosProps) {
+  const [pestanaElegida, setPestana] = useState<Pestana>('pending')
+  const pestana: Pestana = soloPendientes ? 'pending' : pestanaElegida
   const [busqueda, setBusqueda] = useState('')
   const q = useTextoConEspera(busqueda)
   const [abierto, setAbierto] = useState<number | null>(null)
@@ -52,12 +58,37 @@ export function ClientesSaldos() {
   // El total por cobrar es el de los clientes con saldo, sin importar la pestaña vista.
   const { dato: pendientes } = useListaViva(`pendientes|${q}`, () => listarSaldos('pending', q))
 
+  const contenido = (
+    <>
+      {error && !dato ? (
+        <ErrorBloque mensaje={error} onReintentar={refrescar} />
+      ) : !dato ? (
+        <Cargando texto="Cargando clientes..." />
+      ) : dato.items.length === 0 ? (
+        q ? (
+          <Vacio icono="search_off" titulo="Sin resultados" texto={`Nadie coincide con "${q}".`} />
+        ) : pestana === 'pending' ? (
+          <Vacio icono="task_alt" titulo="Nadie debe nada" texto="Los clientes con anticipo pagado aparecerán aquí hasta que liquiden." />
+        ) : (
+          <Vacio icono="group" titulo="Aún no hay clientes liquidados" texto="Cuando un cliente pague todo, pasará aquí solo." />
+        )
+      ) : (
+        <>
+          {error && <p role="status" className="mb-2 text-[12px] font-semibold text-on-error-container">{error} Mostrando los últimos datos.</p>}
+          <TablaSaldos filas={dato.items} onAbrir={setAbierto} />
+        </>
+      )}
+    </>
+  )
+
   return (
     <section aria-labelledby="clientes-titulo" className="flex flex-col gap-4 pb-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="clientes-titulo" className="font-headline text-xl font-bold text-primary">Clientes y saldos</h2>
-          <p className="text-[12px] text-on-surface-variant">Quién todavía debe y quién ya liquidó.</p>
+          <h2 id="clientes-titulo" className="font-headline text-xl font-bold text-primary">{soloPendientes ? 'Cobrar saldos' : 'Clientes'}</h2>
+          <p className="text-[12px] text-on-surface-variant">
+            {soloPendientes ? 'Clientes que todavía deben: abre uno para cobrarle con QR o notificación.' : 'Quién todavía debe y quién ya liquidó.'}
+          </p>
         </div>
         <div className="rounded-2xl bg-primary px-4 py-2 text-on-primary shadow-sm">
           <span className="block text-[10px] font-bold uppercase tracking-wider">Total por cobrar</span>
@@ -91,35 +122,22 @@ export function ClientesSaldos() {
         </div>
       </div>
 
-      <Pestanas
-        base="saldos"
-        etiqueta="Estado de los clientes"
-        valor={pestana}
-        onCambiar={setPestana}
-        opciones={[
-          { id: 'pending', texto: 'Con saldo pendiente', cuenta: pendientes?.summary.customers ?? null },
-          { id: 'settled', texto: 'Liquidados', cuenta: pestana === 'settled' ? (dato?.summary.customers ?? null) : null },
-        ]}
-      >
-        {error && !dato ? (
-          <ErrorBloque mensaje={error} onReintentar={refrescar} />
-        ) : !dato ? (
-          <Cargando texto="Cargando clientes..." />
-        ) : dato.items.length === 0 ? (
-          q ? (
-            <Vacio icono="search_off" titulo="Sin resultados" texto={`Nadie coincide con "${q}".`} />
-          ) : pestana === 'pending' ? (
-            <Vacio icono="task_alt" titulo="Nadie debe nada" texto="Los clientes con anticipo pagado aparecerán aquí hasta que liquiden." />
-          ) : (
-            <Vacio icono="group" titulo="Aún no hay clientes liquidados" texto="Cuando un cliente pague todo, pasará aquí solo." />
-          )
-        ) : (
-          <>
-            {error && <p role="status" className="mb-2 text-[12px] font-semibold text-on-error-container">{error} Mostrando los últimos datos.</p>}
-            <TablaSaldos filas={dato.items} onAbrir={setAbierto} />
-          </>
-        )}
-      </Pestanas>
+      {soloPendientes ? (
+        <div>{contenido}</div>
+      ) : (
+        <Pestanas
+          base="saldos"
+          etiqueta="Estado de los clientes"
+          valor={pestana}
+          onCambiar={setPestana}
+          opciones={[
+            { id: 'pending', texto: 'Con saldo pendiente', cuenta: pendientes?.summary.customers ?? null },
+            { id: 'settled', texto: 'Liquidados', cuenta: pestana === 'settled' ? (dato?.summary.customers ?? null) : null },
+          ]}
+        >
+          {contenido}
+        </Pestanas>
+      )}
 
       {abierto !== null && <DetalleCliente id={abierto} onClose={() => { setAbierto(null); refrescar() }} />}
     </section>

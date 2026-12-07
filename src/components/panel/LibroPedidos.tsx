@@ -29,8 +29,8 @@ const FILTROS: Array<{ id: FiltroEstado; label: string; icon: string }> = [
   { id: 'entregado', label: 'Entregados', icon: 'task_alt' },
 ]
 
-export function LibroPedidos() {
-  const [filtro, setFiltro] = useState<FiltroEstado>('todos')
+export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'todos' | 'revision' }) {
+  const [filtro, setFiltro] = useState<FiltroEstado>(filtroInicial)
   const [pedidos, setPedidos] = useState<PedidoGuardado[] | null>(null)
   const [errorLista, setErrorLista] = useState<string | null>(null)
   const tituloDetalle = useId()

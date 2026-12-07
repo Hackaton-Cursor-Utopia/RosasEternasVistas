@@ -11,16 +11,15 @@ import type { Producto } from '../../types/models'
 type Vista = 'alta' | 'inventario'
 
 type Props = {
-  /** Pestaña visible; la controla el panel para que el menú de arriba la siga. */
-  vista: Vista
-  onVista: (v: Vista) => void
   onSuccess?: (producto: Producto) => void
 }
 
 const MAX_BYTES = 5 * 1024 * 1024
 const TIPOS = ['image/jpeg', 'image/png', 'image/webp']
 
-export function AgregarProductoForm({ vista, onVista: setVista, onSuccess }: Props) {
+/** Inventario con el alta de un arreglo dentro: "Agregar arreglo" ya no es una pestaña aparte del panel. */
+export function AgregarProductoForm({ onSuccess }: Props) {
+  const [vista, setVista] = useState<Vista>('inventario')
   return (
     <div className="flex flex-col gap-5 pb-8">
       {vista === 'alta' ? (

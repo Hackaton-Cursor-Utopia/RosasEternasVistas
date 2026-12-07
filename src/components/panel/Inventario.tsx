@@ -101,9 +101,17 @@ export function Inventario({ onAgregar }: Props) {
 
   return (
     <section aria-labelledby="inventario-titulo" className="flex flex-col gap-4">
-      <header>
-        <h2 id="inventario-titulo" className="font-headline text-xl font-bold text-primary">Inventario</h2>
-        <p className="text-[12px] text-on-surface-variant">Precios con IVA incluido, tal como los guarda el servidor.</p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="inventario-titulo" className="font-headline text-xl font-bold text-primary">Inventario</h2>
+          <p className="text-[12px] text-on-surface-variant">Precios con IVA incluido, tal como los guarda el servidor.</p>
+        </div>
+        {onAgregar && (
+          <button type="button" onClick={onAgregar} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-bold text-on-primary shadow-sm active:scale-[0.98]">
+            <Icon name="add" className="text-[18px]" />
+            Agregar arreglo
+          </button>
+        )}
       </header>
 
       {errorAccion && <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-bold text-on-error-container">{errorAccion}</p>}
