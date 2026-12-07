@@ -188,7 +188,7 @@ export function BouquetCanvas({
 
   return (
     <div
-      className={`relative aspect-[3/4] w-full overflow-hidden rounded-3xl shadow-xl ring-1 ring-black/[0.06] ${className}`}
+      className={`relative isolate aspect-[3/4] w-full overflow-hidden rounded-3xl shadow-xl ring-1 ring-black/[0.06] ${className}`}
       style={{
         background: 'radial-gradient(ellipse at 50% 32%, #ffffff 0%, #f9f6f0 55%, #ece5da 100%)',
       }}

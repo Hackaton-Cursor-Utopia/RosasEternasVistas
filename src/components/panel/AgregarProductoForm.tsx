@@ -3,7 +3,6 @@ import { createProducto, uploadProductoImagen } from '../../api/products'
 import { fetchCatalogos, opcionesActivas, type CatalogosAgrupados } from '../../api/catalogos'
 import { mensajeError } from '../../api/client'
 import { Icon } from '../ui/Icon'
-import { Pestanas } from '../ui/Estados'
 import { Inventario } from './Inventario'
 import { formatMxnExact } from '../../lib/format'
 import { centavosDeTexto, TASA_IVA_SERVIDOR, vistaPreviaIva } from '../../lib/iva'
@@ -16,43 +15,25 @@ type Props = {
   vista: Vista
   onVista: (v: Vista) => void
   onSuccess?: (producto: Producto) => void
-  onCancel?: () => void
 }
 
 const MAX_BYTES = 5 * 1024 * 1024
 const TIPOS = ['image/jpeg', 'image/png', 'image/webp']
 
-export function AgregarProductoForm({ vista, onVista: setVista, onSuccess, onCancel }: Props) {
+export function AgregarProductoForm({ vista, onVista: setVista, onSuccess }: Props) {
   return (
     <div className="flex flex-col gap-5 pb-8">
-      <div className="flex items-start justify-between gap-3">
+      {vista === 'alta' ? (
+        <>
         <div>
-          <h2 className="font-headline text-xl font-bold text-on-surface">Arreglos del atelier</h2>
-          <p className="text-[12px] text-on-surface-variant">Da de alta arreglos nuevos o revisa y ajusta lo que ya está en el inventario.</p>
+          <h2 className="font-headline text-xl font-bold text-on-surface">Agregar arreglo</h2>
+          <p className="text-[12px] text-on-surface-variant">Da de alta un arreglo nuevo en el inventario.</p>
         </div>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className="min-h-11 shrink-0 rounded-xl px-3 text-[12px] font-bold text-on-surface-variant hover:text-primary">
-            Cerrar
-          </button>
-        )}
-      </div>
-
-      <Pestanas
-        base="arreglos"
-        etiqueta="Alta o inventario"
-        valor={vista}
-        onCambiar={setVista}
-        opciones={[
-          { id: 'alta', texto: 'Agregar arreglo' },
-          { id: 'inventario', texto: 'Inventario' },
-        ]}
-      >
-        {vista === 'alta' ? (
-          <FormularioArreglo onSuccess={onSuccess} verInventario={() => setVista('inventario')} />
-        ) : (
-          <Inventario onAgregar={() => setVista('alta')} />
-        )}
-      </Pestanas>
+        <FormularioArreglo onSuccess={onSuccess} verInventario={() => setVista('inventario')} />
+        </>
+      ) : (
+        <Inventario onAgregar={() => setVista('alta')} />
+      )}
     </div>
   )
 }

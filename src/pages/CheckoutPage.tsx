@@ -290,7 +290,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface text-[15px] leading-6 text-on-surface antialiased pb-24 lg:pb-12">
+    <div className="flex min-h-dvh flex-col bg-surface text-[15px] leading-6 text-on-surface antialiased pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-12">
       {/* Cabecera simplificada sin cuenta */}
       <header className="sticky top-0 z-40 w-full border-b border-surface-variant/40 bg-surface/90 pt-safe backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-8">
@@ -898,7 +898,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
       </main>
 
       {/* Barra Fija Inferior en Móvil con Total y Botón Confirmar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-surface-variant/40 bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-xl">
+      <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-surface-variant/40 bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-xl">
         <div className="flex items-center justify-between gap-4">
           <div>
             <span className="block text-[10px] font-bold text-on-surface-variant uppercase">Total hoy:</span>

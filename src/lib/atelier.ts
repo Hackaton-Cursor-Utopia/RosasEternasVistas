@@ -70,9 +70,9 @@ export const PAPELES = [
 // Los precios de este archivo solo alimentan el modo de datos de prueba; con el
 // servidor real, precios, envío e IVA llegan siempre en sus respuestas.
 export const EXTRAS_LUJO = [
-  { id: 'perlas', label: 'Corona de Perlas Artesanal', precio: 150, icon: 'flare', asset: '/assets/ramo/extra-perlas.png' },
-  { id: 'mariposas', label: 'Mariposas Doradas 3D', precio: 90, icon: 'auto_awesome', asset: '/assets/ramo/extra-mariposas.png' },
-  { id: 'led', label: 'Guía de Micro LED Cálida', precio: 120, icon: 'lightbulb', asset: '/assets/ramo/extra-led.png' },
+  { id: 'perlas', label: 'Corona de Perlas Artesanal', precio: 150, icon: 'flare' },
+  { id: 'mariposas', label: 'Mariposas Doradas 3D', precio: 90, icon: 'auto_awesome' },
+  { id: 'led', label: 'Guía de Micro LED Cálida', precio: 120, icon: 'lightbulb' },
 ] as const
 
 export const RAMOS_EXPRESS = [

@@ -14,7 +14,11 @@ export function AvisoSinConexion({ contexto = 'tienda' }: { contexto?: keyof typ
   return (
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-4"
+      className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 ${
+        contexto === 'equipo'
+          ? 'bottom-[max(1rem,env(safe-area-inset-bottom))]'
+          : 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:bottom-4'
+      }`}
     >
       <p className="pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl bg-inverse-surface px-4 py-3 text-[12px] font-semibold text-white shadow-lg">
         <Icon name="cloud_off" className="mt-0.5 shrink-0 text-[18px]" />

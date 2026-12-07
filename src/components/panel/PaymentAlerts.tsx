@@ -85,18 +85,22 @@ export function PaymentAlerts() {
       )}
 
       {!sonido && (
-        <button
-          type="button"
-          onClick={async () => setSonido(await activarSonido())}
-          className="fixed bottom-24 left-4 z-40 flex items-center gap-1.5 rounded-full bg-inverse-surface px-4 py-2.5 text-[12px] font-bold text-surface shadow-lg active:scale-95 md:bottom-8"
-        >
-          <Icon name="volume_up" className="text-[17px]" />
-          Activar sonido
-        </button>
+        // En el flujo, bajo el encabezado: no flota sobre el contenido ni tapa totales.
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pt-3 md:px-8">
+          <p className="text-[12px] text-on-surface-variant">El sonido avisa cuando te pagan.</p>
+          <button
+            type="button"
+            onClick={async () => setSonido(await activarSonido())}
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-inverse-surface px-4 text-[12px] font-bold text-surface active:scale-95"
+          >
+            <Icon name="volume_up" className="text-[17px]" />
+            Activar sonido
+          </button>
+        </div>
       )}
 
       {pendientes.length > 0 && (
-        <div className="fixed inset-x-3 top-3 z-[90] mx-auto flex max-w-md flex-col gap-2" role="alert">
+        <div className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[90] mx-auto flex max-w-md flex-col gap-2" role="alert">
           {pendientes.slice(0, 3).map((alerta) => {
             const recibido = alerta.kind === 'payment_received'
             return (

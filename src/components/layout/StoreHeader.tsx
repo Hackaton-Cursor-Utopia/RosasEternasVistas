@@ -35,15 +35,7 @@ export function StoreHeader({ kicker }: StoreHeaderProps) {
   ]
 
   return (
-    <header className="fixed top-0 z-30 w-full bg-surface/90 pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur-xl">
-      {/* Franja delgada vino claro con punto que late (aviso de confianza no clicable) */}
-      <div className="bg-primary/5 px-4 py-1 text-center select-none">
-        <p className="flex items-center justify-center gap-1.5 text-[10px] md:text-[11px] font-bold tracking-wider text-primary uppercase">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-tertiary" />
-          Entrega exclusiva en CDMX y Área Metropolitana
-        </p>
-      </div>
-
+    <header className="fixed inset-x-0 top-0 z-40 bg-surface/90 pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur-xl">
       {/* Contenedor Cabecera */}
       <div className="mx-auto flex h-16 md:h-20 max-w-6xl items-center justify-between px-4 md:px-8">
         {/* Izquierda: Logo y Nombre */}

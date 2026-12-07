@@ -93,24 +93,44 @@ export function EquipoApp() {
   if (sesion) {
     return (
       <div className="relative min-h-dvh">
-        {/* Barra superior de sesión activa del equipo */}
-        <div className="bg-inverse-surface text-surface px-4 py-2 text-[12px] flex items-center justify-between gap-2 sticky top-0 z-50 shadow-md">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-tertiary-fixed animate-pulse" />
-            <span className="truncate font-bold">
-              Sesión Activa: {sesion.name}
-              {USE_MOCKS ? ' (datos de prueba)' : ''}
-            </span>
+        {/* Un solo encabezado compacto del panel: marca, quién está en sesión, tienda y salir */}
+        <header className="sticky top-0 z-40 w-full border-b border-surface-variant/40 bg-surface/95 pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur-xl">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:h-16 md:px-8">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <img alt="" className="h-8 w-auto shrink-0 object-contain md:h-9" src={ATELIER.logoUrl} />
+              <div className="flex min-w-0 flex-col">
+                <h1 className="font-headline truncate text-lg font-bold leading-tight tracking-tight text-primary md:text-xl">
+                  Dulce Eternidad <span className="font-sans text-[12px] font-bold tracking-wider text-on-surface-variant uppercase">· Panel</span>
+                </h1>
+                <p className="truncate text-[11px] font-semibold text-on-surface-variant">
+                  {sesion.name}
+                  {USE_MOCKS ? ' (datos de prueba)' : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ver tienda (se abre en otra pestaña)"
+                className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-bold text-on-surface-variant hover:bg-surface-container"
+              >
+                <Icon name="storefront" className="text-[18px]" />
+                <span className="hidden sm:inline">Ver tienda</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Cerrar sesión"
+                className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-surface-container px-3 text-[12px] font-bold text-on-surface hover:bg-surface-container-high"
+              >
+                <Icon name="logout" className="text-[18px]" />
+                <span className="hidden sm:inline">Cerrar sesión</span>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-variant/20 px-3 py-1 text-[11px] font-bold text-on-primary-container hover:bg-surface-variant/40 transition-colors"
-          >
-            <Icon name="logout" className="text-[14px]" />
-            Cerrar Sesión
-          </button>
-        </div>
+        </header>
         {errorSalida && (
           <p role="alert" className="bg-error-container px-4 py-2 text-center text-[12px] font-semibold text-on-error-container">
             {errorSalida}

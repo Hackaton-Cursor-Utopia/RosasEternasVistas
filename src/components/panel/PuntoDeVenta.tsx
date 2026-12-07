@@ -11,6 +11,7 @@ import { useEspera } from '../../hooks/useEspera'
 import { useClaveIntento } from '../../lib/idempotencia'
 import { SUCURSALES } from '../../lib/atelier'
 import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
+import { vistaPreviaIva } from '../../lib/iva'
 import type { Producto, RenglonVenta } from '../../types/models'
 
 type Linea = {
@@ -72,7 +73,7 @@ export function PuntoDeVenta() {
   const consecutivo = useRef(0)
   const intento = useClaveIntento()
   const espera = useEspera()
-  const ids = { buscar: useId(), express: useId(), guardar: useId(), exNombre: useId(), exPrecio: useId(), nombre: useId(), tel: useId(), otro: useId(), grupo: useId() }
+  const ids = { buscar: useId(), express: useId(), guardar: useId(), exNombre: useId(), exPrecio: useId(), exDesglose: useId(), nombre: useId(), tel: useId(), otro: useId(), grupo: useId() }
 
   const cargarInventario = useCallback(() => {
     fetchProductos().then(
@@ -105,15 +106,17 @@ export function PuntoDeVenta() {
       return [...c, { clave: `p${p.id}`, producto: p, qty: 1, nota: '' }]
     })
 
+  // Vista previa del IVA del renglón express (el servidor confirma al cotizar y al vender).
+  const vistaExpress = useMemo(() => vistaPreviaIva(exPrecio), [exPrecio])
+
   const agregarExpress = () => {
-    const precio = Number(exPrecio)
     if (!exNombre.trim()) return setErrorExpress('Escribe el nombre del arreglo.')
-    if (!(precio > 0)) return setErrorExpress('Escribe el precio final (con IVA), mayor a $0.')
+    if (!vistaExpress) return setErrorExpress('Escribe el precio sin IVA, mayor a $0 y con máximo 2 decimales.')
     setErrorExpress(null)
     consecutivo.current += 1
     setCarrito((c) => [
       ...c,
-      { clave: `e${consecutivo.current}`, express: { nombre: exNombre.trim(), precio: precio.toFixed(2), guardar: guardarInventario }, qty: 1, nota: '' },
+      { clave: `e${consecutivo.current}`, express: { nombre: exNombre.trim(), precio: vistaExpress.neto, guardar: guardarInventario }, qty: 1, nota: '' },
     ])
     setExNombre('')
     setExPrecio('')
@@ -134,7 +137,7 @@ export function PuntoDeVenta() {
   const renglones: RenglonVenta[] = carrito.map((l) =>
     l.producto
       ? { product_id: Number(l.producto.id), qty: l.qty }
-      : { express: { name: l.express!.nombre, unit_price: l.express!.precio, save_to_inventory: l.express!.guardar }, qty: l.qty },
+      : { express: { name: l.express!.nombre, unit_price_net: l.express!.precio, save_to_inventory: l.express!.guardar }, qty: l.qty },
   )
   const { cotizacion, error: errorCotizacion, cargando: cotizando, recargar: recotizar } = useCotizacion(renglones.length ? renglones : null, 'pickup')
 
@@ -271,8 +274,13 @@ export function PuntoDeVenta() {
               <input id={ids.exNombre} value={exNombre} onChange={(e) => setExNombre(e.target.value)} maxLength={120} autoComplete="off" placeholder="Ej. Ramo por encargo" className={CAMPO} />
             </div>
             <div>
-              <label htmlFor={ids.exPrecio} className={ROTULO}>Precio final (con IVA)</label>
-              <input id={ids.exPrecio} type="number" inputMode="decimal" min="0.01" step="0.01" value={exPrecio} onChange={(e) => setExPrecio(e.target.value)} placeholder="450.00" className={CAMPO} />
+              <label htmlFor={ids.exPrecio} className={ROTULO}>Precio sin IVA</label>
+              <input id={ids.exPrecio} type="number" inputMode="decimal" min="0.01" step="0.01" value={exPrecio} onChange={(e) => setExPrecio(e.target.value)} placeholder="300.00" aria-describedby={ids.exDesglose} className={CAMPO} />
+              <dl id={ids.exDesglose} className="mt-2 rounded-xl bg-surface-container-low px-3 py-2 text-[13px]" aria-live="polite">
+                <div className="flex justify-between"><dt className="text-on-surface-variant">IVA ({vistaExpress?.tasaPorcentaje ?? 16} %)</dt><dd className="font-semibold tabular-nums">{vistaExpress ? formatMxnExact(vistaExpress.iva) : '—'}</dd></div>
+                <div className="flex justify-between"><dt className="font-bold">Total (vista previa)</dt><dd className="font-bold tabular-nums text-primary">{vistaExpress ? formatMxnExact(vistaExpress.total) : '—'}</dd></div>
+                <p className="mt-1 text-[11px] text-on-surface-variant">El servidor confirma el total al cotizar y al cobrar.</p>
+              </dl>
             </div>
             <Interruptor id={ids.guardar} activo={guardarInventario} onCambiar={setGuardarInventario} texto="Guardar en inventario" ayuda="Apagado: se vende una sola vez y no queda en el catálogo." />
             {errorExpress && <p role="alert" className="text-[12px] font-semibold text-on-error-container">{errorExpress}</p>}

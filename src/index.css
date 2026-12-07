@@ -44,6 +44,11 @@
 }
 
 @layer base {
+  /* Los encabezados fijos no deben tapar lo enfocado ni los enlaces internos al desplazarse. */
+  html {
+    scroll-padding-top: calc(5rem + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
   /* Tailwind deja los placeholders al 50 % de opacidad (contraste < 4.5:1). */
   ::placeholder {
     color: var(--color-on-surface-variant);

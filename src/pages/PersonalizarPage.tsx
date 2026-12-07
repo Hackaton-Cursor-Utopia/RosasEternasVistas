@@ -259,7 +259,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* COLUMNA IZQUIERDA (lg:col-span-5 lg:sticky lg:top-24): Visualizador por Capas */}
           <div className="lg:col-span-5 lg:sticky lg:top-24 flex flex-col gap-4">
-            <div className="relative">
+            <div className="relative isolate">
               {/* Bouquet Canvas: Teñido con el primer color seleccionado */}
               <BouquetCanvas
                 cantidad={rosas}

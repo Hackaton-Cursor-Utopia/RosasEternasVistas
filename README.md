@@ -13,6 +13,17 @@ pnpm lint                        # oxlint
 
 Una vez instalado, los scripts se ejecutan siempre con `pnpm <script>`.
 
+## Imágenes y la carpeta `public/`
+
+Las fotos de los productos **no** viven en el repositorio: su URL pública de R2 llega por la API (`image_url`, de la columna `imageurl` de la base). En `public/` solo quedan:
+
+- `favicon.svg`, `manifest.webmanifest` e `icons/` (PWA).
+- `ramo/` (12 PNG: `06|12|24|50` x `papel|rosas|mono`). Son las **máscaras del teñido** de las capas del Taller (`BouquetCanvas`): CSS (`mask-image`) exige mismo origen o CORS y el bucket de R2 no envía cabeceras CORS. También son el respaldo si una capa de R2 no carga. Son idénticas byte a byte a las de R2.
+
+**Se podrá quitar `public/ramo/`** cuando el bucket tenga una regla CORS para el dominio de la app (`Access-Control-Allow-Origin`) y `capaLocal()` de `src/lib/imagenes.ts` apunte a la URL de R2 con `crossOrigin`. Las imágenes de extras del Taller (`extra-perlas`, `extra-mariposas`, `extra-led`) ya no se referencian: los extras se dibujan en SVG (`ExtrasOverlaySvg`), así que no hace falta subirlas.
+
+El precache del service worker (`vite.config.ts`) solo incluye `js, css, html, svg`, el manifest y `icons/*.png`; las fotos y las máscaras se guardan al usarse (caché en ejecución con tope de entradas), nunca en el precache.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

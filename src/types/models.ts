@@ -176,8 +176,8 @@ export interface ErrorRespuesta {
 
 export interface RenglonVenta {
   product_id?: number
-  /** Venta express: precio final (con IVA) escrito por el vendedor. */
-  express?: { name: string; unit_price: string; save_to_inventory?: boolean }
+  /** Venta express: precio SIN IVA escrito por el vendedor; el servidor calcula IVA y total. */
+  express?: { name: string; unit_price_net: string; save_to_inventory?: boolean }
   custom?: {
     roses: number
     name?: string

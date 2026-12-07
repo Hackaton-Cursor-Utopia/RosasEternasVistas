@@ -1,6 +1,4 @@
 import { useState } from 'react'
-import { BottomNav } from '../components/layout/BottomNav'
-import { WhatsAppFab } from '../components/layout/WhatsAppFab'
 import { Inicio } from '../components/panel/Inicio'
 import { AdminDashboard } from '../components/panel/AdminDashboard'
 import { AgregarProductoForm } from '../components/panel/AgregarProductoForm'
@@ -12,7 +10,6 @@ import { PuntoDeVenta } from '../components/panel/PuntoDeVenta'
 import { QrImprimibles } from '../components/panel/QrImprimibles'
 import { VendedorExpress } from '../components/panel/VendedorExpress'
 import { Icon } from '../components/ui/Icon'
-import { ATELIER } from '../lib/atelier'
 import { ZONA_MX } from '../lib/format'
 
 type ModoPanel = 'vender' | 'administrar'
@@ -46,60 +43,9 @@ export function PanelPage() {
   )
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface text-[15px] leading-6 text-on-surface antialiased">
-      {/* Banner Superior CDMX y Encabezado Centrado */}
-      <header className="sticky top-0 z-40 w-full bg-surface/90 pt-safe backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
-        <div className="bg-primary/5 px-4 py-1 text-center">
-          <p className="flex items-center justify-center gap-1.5 text-[10px] md:text-[11px] font-bold tracking-wider text-primary uppercase">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-tertiary" />
-            Entrega exclusiva en CDMX y Área Metropolitana
-          </p>
-        </div>
-
-        {/* Encabezado Panel */}
-        <div className="mx-auto flex h-16 md:h-20 max-w-6xl items-center justify-between px-4 md:px-8">
-          <a href="/" className="flex items-center gap-2.5">
-            <img alt="Dulce Eternidad" className="h-8 md:h-9 w-auto object-contain" src={ATELIER.logoUrl} />
-            <div className="flex flex-col">
-              <span className="font-headline text-lg md:text-2xl font-bold tracking-tight text-primary">
-                Dulce Eternidad
-              </span>
-              <span className="text-[9px] md:text-[10px] font-bold tracking-widest text-on-surface-variant uppercase">
-                Panel Administrativo
-              </span>
-            </div>
-          </a>
-
-          {/* Enlaces Rápidos en Escritorio */}
-          <nav className="hidden md:flex items-center gap-3">
-            <a
-              href="/"
-              className="flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-on-surface-variant hover:bg-surface-container"
-            >
-              <Icon name="storefront" className="text-[16px]" />
-              Ver Tienda
-            </a>
-            <a
-              href="/pedidos"
-              className="flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-on-surface-variant hover:bg-surface-container"
-            >
-              <Icon name="all_inbox" className="text-[16px]" />
-              Pedidos Clientes
-            </a>
-          </nav>
-
-          <a
-            href="/"
-            aria-label="Perfil"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary shadow-sm hover:opacity-95"
-          >
-            <Icon name="person" className="text-[18px]" />
-          </a>
-        </div>
-      </header>
-
+    <div className="flex flex-col bg-surface text-[15px] leading-6 text-on-surface antialiased">
       {/* Contenido Principal Centrado en Escritorio */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 md:px-8 pt-4 pb-28 md:pb-14">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 md:px-8 pt-4 pb-14">
         {/* SWITCH PRINCIPAL: Modo Vender vs Modo Administrar */}
         <div className="mx-auto flex w-full max-w-md rounded-2xl bg-surface-container-high p-1 shadow-inner">
           <button
@@ -129,14 +75,7 @@ export function PanelPage() {
           </button>
         </div>
 
-        {/* Barra de Estado del Taller CDMX */}
-        <div className="flex items-center justify-between rounded-xl bg-tertiary-fixed/25 px-4 py-2 text-[11px] md:text-[12px] font-semibold text-tertiary">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-tertiary" />
-            <span className="font-bold tracking-wide uppercase">Taller Dulce Eternidad • CDMX Activo</span>
-          </div>
-          <span className="text-[11px] text-on-surface-variant">{fechaHoy}</span>
-        </div>
+        <p className="-mb-2 text-center text-[12px] font-semibold text-on-surface-variant">{fechaHoy}</p>
 
         {/* Subtabs Contextuales */}
         {modo === 'vender' ? (
@@ -212,13 +151,10 @@ export function PanelPage() {
           <AgregarProductoForm
             vista={tabAdmin === 'agregar' ? 'alta' : 'inventario'}
             onVista={(v) => setTabAdmin(v === 'alta' ? 'agregar' : 'inventario')}
-            onCancel={() => setTabAdmin('dashboard')}
           />
         )}
       </main>
 
-      <WhatsAppFab />
-      <BottomNav recargar />
     </div>
   )
 }
