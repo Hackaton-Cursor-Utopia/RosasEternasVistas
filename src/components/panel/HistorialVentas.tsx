@@ -246,15 +246,16 @@ function DetalleVenta({ id, onClose }: { id: number; onClose: () => void }) {
       onClose={onClose}
       labelledBy={titulo}
       cerrarAlTocarFuera
-      className="items-start justify-center overflow-y-auto p-1 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm min-[360px]:p-3 sm:p-4"
+      className="items-center justify-center p-2 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm sm:p-4"
     >
-      <div className="my-auto flex w-full max-w-lg flex-col gap-3 rounded-3xl bg-surface-container-lowest p-4 shadow-2xl ring-1 ring-surface-variant/80">
-        <div className="flex items-start justify-between gap-3">
-          <h1 id={titulo} className="font-headline text-xl font-bold text-primary">{v ? `Venta ${v.folio}` : 'Detalle de la venta'}</h1>
+      <div className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/80">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-surface-variant/40 px-4 py-2">
+          <h1 id={titulo} className="font-headline text-lg font-bold text-primary">{v ? `Venta ${v.folio}` : 'Detalle de la venta'}</h1>
           <button type="button" onClick={onClose} aria-label="Cerrar detalle de la venta" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container">
             <Icon name="close" className="text-[20px]" />
           </button>
         </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-3">
         {error && !v ? (
           <ErrorBloque mensaje={error} onReintentar={refrescar} />
         ) : !v ? (
@@ -315,6 +316,7 @@ function DetalleVenta({ id, onClose }: { id: number; onClose: () => void }) {
             </div>
           </>
         )}
+        </div>
       </div>
     </Modal>
   )

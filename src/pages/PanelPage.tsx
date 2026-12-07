@@ -45,7 +45,7 @@ export function PanelPage() {
   return (
     <div className="flex flex-col bg-surface text-[15px] leading-6 text-on-surface antialiased">
       {/* Contenido Principal Centrado en Escritorio */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 md:px-8 pt-4 pb-14">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3 px-4 pb-10 pt-3 md:gap-4 md:px-8">
         {/* SWITCH PRINCIPAL: Modo Vender vs Modo Administrar */}
         <div className="mx-auto flex w-full max-w-md rounded-2xl bg-surface-container-high p-1 shadow-inner">
           <button

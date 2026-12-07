@@ -49,7 +49,7 @@ export function QuickViewModal({
       cerrarAlTocarFuera
       className="items-end justify-center p-0 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <div className="relative flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-surface-container-lowest p-5 pb-10 sm:p-6 shadow-2xl ring-1 ring-surface-variant/80">
+      <div className="relative flex w-full max-w-2xl max-h-[94dvh] flex-col overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-surface-container-lowest p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-5 shadow-2xl ring-1 ring-surface-variant/80">
         {/* Botón Cerrar */}
         <button
           type="button"
@@ -60,9 +60,9 @@ export function QuickViewModal({
           <Icon name="close" className="text-[20px]" />
         </button>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-5 items-center">
           {/* Foto 4:5 */}
-          <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-surface-container shadow-inner">
+          <div className="relative aspect-[4/5] max-h-[34dvh] w-full overflow-hidden sm:max-h-[70dvh] rounded-2xl bg-surface-container shadow-inner">
             {product.image_url ? (
               <img
                 src={product.image_url}
@@ -86,7 +86,7 @@ export function QuickViewModal({
           </div>
 
           {/* Información y Compra */}
-          <div className="flex flex-col gap-3 justify-between">
+          <div className="flex flex-col gap-2 justify-between sm:gap-3">
             <div>
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-tertiary">
                 <Icon name="handyman" className="text-[14px]" />

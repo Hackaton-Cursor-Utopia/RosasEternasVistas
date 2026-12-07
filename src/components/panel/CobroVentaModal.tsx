@@ -13,7 +13,7 @@ import { useEspera } from '../../hooks/useEspera'
 import { USE_MOCKS } from '../../lib/env'
 import { marcarCobroAbierto } from '../../lib/cobroActivo'
 import { estadoCobroVenta } from '../../lib/estadoCobro'
-import { vibrar } from '../../lib/sonido'
+import { activarSonido, sonarAlerta, sonidoDisponible, useSonidoListo, vibrar } from '../../lib/sonido'
 import { simularPagoDemo } from '../../mocks/ventas.mock'
 import { useConsulta } from '../../hooks/useConsulta'
 
@@ -26,7 +26,7 @@ type CobroVentaModalProps = {
 }
 
 const BOTON =
-  'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
+  'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
 
 /** Pantalla de cobro del vendedor: QR grande y estado consultado cada 2.5 s. */
 export function CobroVentaModal({
@@ -60,14 +60,19 @@ export function CobroVentaModal({
 
   useEffect(() => marcarCobroAbierto(), [])
 
-  // Al confirmarse el pago: vibración y listas actualizadas. El sonido lo da la alerta.
+  const sonidoListo = useSonidoListo()
+
+  // Al confirmarse el pago (siempre por el servidor): sonido, vibración y listas actualizadas.
+  // La clave por venta evita que la alerta global repita el sonido; si el audio está
+  // bloqueado, no suena y la alerta global lo reintenta al desbloquearse.
   useEffect(() => {
     if (estado === 'pagado' && estadoPrevio.current && estadoPrevio.current !== 'pagado') {
+      sonarAlerta(`venta-${ventaId}`)
       vibrar()
       window.dispatchEvent(new Event('pedidos-updated'))
     }
     estadoPrevio.current = estado
-  }, [estado])
+  }, [estado, ventaId])
 
   const cobrar = async (metodo: 'qr' | 'push') => {
     if (!venta || enCurso.current) return
@@ -143,15 +148,16 @@ export function CobroVentaModal({
     <Modal
       onClose={onClose}
       labelledBy={titulo}
-      className="items-start justify-center overflow-y-auto p-1 backdrop:bg-inverse-surface/70 backdrop:backdrop-blur-sm min-[360px]:p-3 sm:p-4"
+      className="items-center justify-center p-2 backdrop:bg-inverse-surface/70 backdrop:backdrop-blur-sm sm:p-4"
     >
-      <div className="my-auto flex w-full max-w-md flex-col gap-4 rounded-3xl bg-surface-container-lowest p-2 shadow-2xl ring-1 ring-surface-variant/80 min-[360px]:p-4">
-        <div className="flex items-center justify-between border-b border-surface-variant/40 pb-3">
+      {/* Encabezado y botones fijos; solo el cuerpo se desplaza si la pantalla es muy baja. */}
+      <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/80">
+        <div className="flex shrink-0 items-center justify-between border-b border-surface-variant/40 px-4 py-1.5">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
               {concepto} • CoDi
             </span>
-            <h1 id={titulo} className="font-headline text-lg font-bold text-on-surface">Dulce Eternidad</h1>
+            <h1 id={titulo} className="font-headline text-base font-bold leading-tight text-on-surface">Dulce Eternidad</h1>
           </div>
           <button
             type="button"
@@ -162,6 +168,8 @@ export function CobroVentaModal({
             <Icon name="close" className="text-[20px]" />
           </button>
         </div>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-1.5">
 
         {errorAccion && (
           <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
@@ -174,6 +182,18 @@ export function CobroVentaModal({
           <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
             {error} Reintentando...
           </p>
+        )}
+
+        {/* Con el audio bloqueado no sonará al confirmarse el pago: se dice y se puede activar aquí. */}
+        {!sonidoListo && sonidoDisponible() && venta && estado !== 'cancelado' && (
+          <button
+            type="button"
+            onClick={() => void activarSonido()}
+            className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-amber-100 px-3 text-[12px] font-bold text-amber-950 ring-1 ring-amber-400/60 active:scale-[0.98]"
+          >
+            <Icon name="volume_off" className="text-[16px]" />
+            Sonido apagado: toca para que suene al pagar
+          </button>
         )}
 
         {aviso && abierta && (
@@ -219,7 +239,7 @@ export function CobroVentaModal({
               </p>
             )}
             {estado === 'esperando' && cobro?.method === 'codi_qr' && cobro.qr_string && (
-              <button type="button" disabled={preparando} onClick={() => prepararImpresion(cobro.id)} className={`${BOTON} bg-surface-container-high text-on-surface`}>
+              <button type="button" disabled={preparando} onClick={() => prepararImpresion(cobro.id)} className={`${BOTON} !min-h-10 !py-1.5 bg-surface-container-high text-on-surface`}>
                 <Icon name={preparando ? 'sync' : 'print'} className={`text-[18px] ${preparando ? 'animate-spin' : ''}`} />
                 Imprimir QR
               </button>
@@ -261,7 +281,9 @@ export function CobroVentaModal({
           </CobroPanel>
         )}
 
-        <div className="flex gap-2 border-t border-surface-variant/40 pt-3">
+        </div>
+
+        <div className="flex shrink-0 gap-2 border-t border-surface-variant/40 px-4 py-2">
           <button type="button" onClick={onClose} className={`${BOTON} bg-surface-container text-on-surface`}>
             Cerrar
           </button>

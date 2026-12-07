@@ -20,8 +20,8 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
       cerrarAlTocarFuera
       className="items-end justify-center p-0 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <div className="flex w-full max-w-lg flex-col gap-4 rounded-t-3xl sm:rounded-2xl bg-surface-container-lowest p-6 pb-10 sm:pb-6 shadow-2xl max-h-[90dvh] overflow-y-auto">
-        <div className="mx-auto mb-1 h-1.5 w-12 rounded-full bg-surface-variant shrink-0" />
+      <div className="flex w-full max-w-lg flex-col gap-3 rounded-t-3xl sm:rounded-2xl bg-surface-container-lowest p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-5 shadow-2xl max-h-[92dvh] overflow-y-auto overscroll-contain">
+        <div className="mx-auto h-1.5 w-12 rounded-full bg-surface-variant shrink-0" />
         <div className="flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold tracking-wide text-primary uppercase">Confirmar Entrega</span>
@@ -37,12 +37,12 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
           </button>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           <p className="text-[12px] font-semibold text-on-surface">¿Cómo deseas recibir tu ramo?</p>
           <button
             type="button"
             onClick={() => onChoice('envio')}
-            className={`flex items-center gap-3 rounded-2xl p-3.5 text-left transition-all active:scale-[0.99] ${
+            className={`flex items-center gap-3 rounded-2xl p-3 text-left transition-all active:scale-[0.99] ${
               choice === 'envio'
                 ? 'bg-secondary-container/30 ring-2 ring-primary shadow-xs'
                 : 'bg-surface-container-low hover:bg-surface-container'
@@ -61,7 +61,7 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
           <button
             type="button"
             onClick={() => onChoice('recoger')}
-            className={`flex items-center gap-3 rounded-2xl p-3.5 text-left transition-all active:scale-[0.99] ${
+            className={`flex items-center gap-3 rounded-2xl p-3 text-left transition-all active:scale-[0.99] ${
               choice === 'recoger'
                 ? 'bg-secondary-container/30 ring-2 ring-primary shadow-xs'
                 : 'bg-surface-container-low hover:bg-surface-container'
@@ -80,7 +80,7 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
         <button
           type="button"
           onClick={onConfirm}
-          className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary py-3.5 text-[14px] font-bold text-on-primary shadow-md active:scale-[0.98] transition-all hover:bg-primary/95"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-[14px] font-bold text-on-primary shadow-md active:scale-[0.98] transition-all hover:bg-primary/95"
         >
           Continuar al Pago Seguro
           <Icon name="arrow_forward" className="text-[18px]" />

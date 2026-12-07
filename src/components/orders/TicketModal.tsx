@@ -15,10 +15,10 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
   const isPagado = pedido.estadoPago === 'pagado'
 
   return (
-    <div className="flex flex-col gap-3.5 bg-white text-neutral-900 font-sans p-6 rounded-3xl border border-neutral-200/80 shadow-xs max-w-sm mx-auto w-full">
+    <div className="flex flex-col gap-2.5 bg-white text-neutral-900 font-sans p-4 rounded-3xl border border-neutral-200/80 shadow-xs max-w-sm mx-auto w-full">
       {/* Logo y Encabezado de la Florería */}
-      <div className="flex flex-col items-center text-center border-b border-dashed border-neutral-300 pb-3.5">
-        <img src={ATELIER.logoUrl} alt="Dulce Eternidad" className="h-12 w-auto object-contain mb-1.5" />
+      <div className="flex flex-col items-center text-center border-b border-dashed border-neutral-300 pb-2.5">
+        <img src={ATELIER.logoUrl} alt="Dulce Eternidad" className="h-10 w-auto object-contain mb-1" />
         <h2 className="font-headline text-2xl font-bold tracking-tight text-primary">
           Dulce Eternidad
         </h2>
@@ -149,11 +149,11 @@ export function TicketModal({ pedido, onClose }: TicketModalProps) {
         onClose={onClose}
         labelledBy={titulo}
         cerrarAlTocarFuera
-        className="items-center justify-center overflow-y-auto p-4 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm"
+        className="items-center justify-center p-2 backdrop:bg-inverse-surface/60 backdrop:backdrop-blur-sm sm:p-4"
       >
-        <div className="relative flex w-full max-w-sm sm:max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/80 my-auto">
+        <div className="relative flex max-h-full w-full max-w-sm sm:max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/80">
           {/* Encabezado barra modal */}
-          <div className="flex items-center justify-between border-b border-surface-variant/40 px-5 py-3.5 bg-surface-container-low">
+          <div className="flex shrink-0 items-center justify-between border-b border-surface-variant/40 px-4 py-2 bg-surface-container-low">
             <h1 id={titulo} className="text-[11px] font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
               <Icon name="receipt_long" className="text-[16px]" />
               Ticket / Recibo Digital
@@ -169,12 +169,12 @@ export function TicketModal({ pedido, onClose }: TicketModalProps) {
           </div>
 
           {/* Vista previa centrada */}
-          <div className="p-4 sm:p-6 bg-surface-container-low/40 flex justify-center">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 bg-surface-container-low/40 flex justify-center">
             <TicketContent pedido={pedido} />
           </div>
 
           {/* Acciones */}
-          <div className="flex items-center gap-2 p-4 bg-surface-container border-t border-surface-variant/40">
+          <div className="flex shrink-0 items-center gap-2 px-4 py-2 bg-surface-container border-t border-surface-variant/40">
             <button
               type="button"
               onClick={handlePrint}

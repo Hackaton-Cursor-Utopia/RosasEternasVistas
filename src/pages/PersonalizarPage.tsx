@@ -240,7 +240,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
 
   return (
     <AppShell kicker="Taller 3D" showFab={false}>
-      <div className="flex flex-col gap-6 md:gap-8 pb-12">
+      <div className="flex flex-col gap-4 pb-10 md:gap-6">
         {/* Encabezado */}
         <div className="flex flex-col gap-1">
           <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-secondary-container/40 px-3 py-1 text-[11px] font-bold text-primary">

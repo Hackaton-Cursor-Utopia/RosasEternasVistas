@@ -395,11 +395,11 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
         <Modal
           onClose={() => abrirDetalle(null)}
           labelledBy={tituloDetalle}
-          className="items-center justify-center p-4 backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+          className="items-center justify-center p-2 backdrop:bg-black/60 backdrop:backdrop-blur-sm sm:p-4"
         >
-          <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/60">
+          <div className="relative flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/60">
             {/* Header del Modal */}
-            <div className="flex items-center justify-between border-b border-surface-variant/40 px-6 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-surface-variant/40 px-4 py-2 sm:px-6">
               <div className="flex items-center gap-2.5">
                 <h1 id={tituloDetalle} className="font-mono text-xl font-bold text-primary">
                   {pedidoDetalle.folio}
@@ -431,7 +431,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
             </div>
 
             {/* Contenido con Scroll */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
               {errorDetalle && (
                 <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
                   {errorDetalle}

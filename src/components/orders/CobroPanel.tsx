@@ -64,14 +64,14 @@ export function CobroPanel({
   const parcial = total !== undefined && (abonado || quedara > 0)
 
   return (
-    <div className="flex flex-col items-center gap-3 text-center" aria-live="polite">
+    <div className="flex flex-col items-center gap-2 text-center" aria-live="polite">
       {estado === 'esperando' && (
         <>
           <div>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
               Monto de este cobro • Folio {folio}
             </span>
-            <p className="font-headline text-3xl font-bold text-primary">{formatMxnExact(monto ?? saldo)}</p>
+            <p className="font-headline text-[1.75rem] font-bold leading-tight text-primary">{formatMxnExact(monto ?? saldo)}</p>
             {parcial && (
               <p className="text-[11px] font-semibold text-on-surface-variant">
                 Total {formatMxnExact(total)} • Pagado {formatMxnExact(pagado)} •{' '}
@@ -81,15 +81,16 @@ export function CobroPanel({
           </div>
 
           {qrString ? (
-            <div className="w-full max-w-[340px] rounded-2xl bg-white shadow-md ring-1 ring-black/10 min-[360px]:p-1">
-              {/* El texto de pey va tal cual en el QR (nivel M, borde blanco de 4 módulos). */}
+            <div className="max-w-full rounded-2xl bg-white p-1 shadow-md ring-1 ring-black/10">
+              {/* El texto de pey va tal cual en el QR (nivel M, borde blanco de 4 módulos).
+                  Crece o se encoge con la altura de la ventana, pero nunca baja de 280 px. */}
               <QRCodeSVG
                 value={qrString}
                 level="M"
                 size={320}
                 marginSize={4}
                 title={`Código QR CoDi del pedido ${folio}`}
-                className="mx-auto block h-auto w-full min-w-[280px]"
+                className="block h-auto w-[clamp(280px,calc(100dvh-420px),340px)] min-w-[280px] max-w-none"
               />
             </div>
           ) : esPush ? (
@@ -120,7 +121,7 @@ export function CobroPanel({
             </p>
           )}
 
-          <div className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary-container/20 px-3 py-2.5 text-[12px] font-semibold text-primary">
+          <div className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary-container/20 px-3 py-1 text-[12px] font-semibold text-primary">
             <span aria-hidden="true" className="h-2.5 w-2.5 animate-ping rounded-full bg-primary" />
             <span>
               Esperando el pago
@@ -135,8 +136,8 @@ export function CobroPanel({
             </span>
           </div>
           {qrString && (
-            <p className="max-w-xs text-[11px] text-on-surface-variant">
-              Escanéalo desde la app de tu banco (opción CoDi o Cobro Digital).
+            <p className="text-[11px] leading-tight text-on-surface-variant">
+              Escanéalo con la app de tu banco (CoDi).
             </p>
           )}
         </>

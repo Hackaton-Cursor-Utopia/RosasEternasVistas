@@ -187,8 +187,13 @@ export function BouquetCanvas({
   }, [cantidad])
 
   return (
+    // Sombra y aro en el contenedor exterior; el recorte, en el interior. WebKit (Safari) deja
+    // escapar de `overflow:hidden` + `border-radius` las capas compuestas (máscaras, mezclas de
+    // color y transformaciones) y las dibuja sobre el encabezado fijo. Se recorta con `clip-path`,
+    // `contain: paint` y una capa propia (`translateZ(0)`), que sí respetan todos los navegadores.
+    <div className={`relative z-0 aspect-[3/4] w-full rounded-3xl shadow-xl ring-1 ring-black/[0.06] ${className}`}>
     <div
-      className={`relative isolate aspect-[3/4] w-full overflow-hidden rounded-3xl shadow-xl ring-1 ring-black/[0.06] ${className}`}
+      className="absolute inset-0 isolate overflow-hidden rounded-3xl [contain:paint] [clip-path:inset(0_round_1.5rem)] transform-gpu"
       style={{
         background: 'radial-gradient(ellipse at 50% 32%, #ffffff 0%, #f9f6f0 55%, #ece5da 100%)',
       }}
@@ -271,6 +276,7 @@ export function BouquetCanvas({
           )}
         </div>
       )}
+    </div>
     </div>
   )
 }

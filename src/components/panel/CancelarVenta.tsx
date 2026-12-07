@@ -49,7 +49,7 @@ export function CancelarVenta({ ventaId, folio, onCancelada }: CancelarVentaProp
         type="button"
         disabled={ocupado}
         onClick={cancelar}
-        className="min-h-10 rounded-xl px-4 py-2 text-[12px] font-bold text-error underline disabled:opacity-60"
+        className="min-h-9 rounded-xl px-4 py-1 text-[12px] font-bold text-error underline disabled:opacity-60"
       >
         {ocupado ? 'Cancelando...' : 'Cancelar venta'}
       </button>

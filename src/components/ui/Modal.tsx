@@ -17,6 +17,7 @@ type ModalProps = {
  * aporta la página inerte, el foco contenido, la capa superior, Esc y el gesto de volver,
  * y devuelve el foco a quien la abrió. El <dialog> ocupa toda la pantalla y es transparente;
  * la tarjeta va dentro, así que un toque fuera de ella llega al propio <dialog>.
+ * Mide la altura visible (dvh): cada tarjeta usa `max-h-full` y desplaza solo su cuerpo.
  */
 export function Modal({ onClose, labelledBy, className = '', cerrarAlTocarFuera = false, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -40,7 +41,7 @@ export function Modal({ onClose, labelledBy, className = '', cerrarAlTocarFuera 
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
-      className={`fixed inset-0 m-0 h-full max-h-none w-full max-w-none border-0 bg-transparent text-inherit open:flex ${className}`}
+      className={`fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent text-inherit open:flex ${className}`}
       onClick={(e) => {
         if (cerrarAlTocarFuera && e.target === e.currentTarget) onClose()
       }}

@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icon'
 import { listarAlertas, reconocerAlertas, type Alerta } from '../../api/alerts'
 import { mensajeError } from '../../api/client'
 import { alCambiarCobros, hayCobroAbierto } from '../../lib/cobroActivo'
-import { activarSonido, sonarAlerta, sonidoListo, vibrar } from '../../lib/sonido'
+import { activarSonido, enIphone, sonarAlerta, sonidoDisponible, sonidoYaActivado, useSonidoListo, vibrar } from '../../lib/sonido'
 import { useConsulta } from '../../hooks/useConsulta'
 
 const CLAVE_SONADAS = 'de-alertas-sonadas'
@@ -22,7 +22,8 @@ function sonadas(): Set<number> {
  * reconoce al cerrarla.
  */
 export function PaymentAlerts() {
-  const [sonido, setSonido] = useState(sonidoListo)
+  const sonidoListo = useSonidoListo()
+  const [fallaActivar, setFallaActivar] = useState(false)
   const [cerradas, setCerradas] = useState<number[]>([])
   const [errorAck, setErrorAck] = useState<string | null>(null)
   const yaSonadas = useRef<Set<number>>(sonadas())
@@ -46,19 +47,22 @@ export function PaymentAlerts() {
     window.dispatchEvent(new Event('pedidos-updated'))
   }, [dato])
 
-  // Sin sonido activado la alerta queda pendiente de sonar hasta que se active.
+  // Una alerta solo se marca como sonada si el sonido realmente salió; con el audio
+  // bloqueado queda pendiente y suena en cuanto el primer toque lo desbloquea.
   useEffect(() => {
-    if (!sonido || !sonidoListo()) return
+    if (!sonidoListo) return
     const porSonar = (dato ?? []).filter((a) => !yaSonadas.current.has(a.id))
     if (porSonar.length === 0) return
+    // La pantalla de cobro ya pudo sonar para esta venta: sonarAlerta no lo repite.
+    const sono = sonarAlerta(porSonar[0].sale_id ? `venta-${porSonar[0].sale_id}` : undefined)
+    if (!sono) return
     porSonar.forEach((a) => yaSonadas.current.add(a.id))
     try {
       sessionStorage.setItem(CLAVE_SONADAS, JSON.stringify([...yaSonadas.current]))
     } catch {
       // Sin almacenamiento solo podría repetirse el sonido al recargar.
     }
-    sonarAlerta()
-  }, [dato, sonido])
+  }, [dato, sonidoListo])
 
   const cerrar = async (alertas: Alerta[]) => {
     const ids = alertas.map((a) => a.id)
@@ -84,18 +88,31 @@ export function PaymentAlerts() {
         </div>
       )}
 
-      {!sonido && (
+      {!sonidoListo && sonidoDisponible() && (
         // En el flujo, bajo el encabezado: no flota sobre el contenido ni tapa totales.
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pt-3 md:px-8">
-          <p className="text-[12px] text-on-surface-variant">El sonido avisa cuando te pagan.</p>
-          <button
-            type="button"
-            onClick={async () => setSonido(await activarSonido())}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-inverse-surface px-4 text-[12px] font-bold text-surface active:scale-95"
+        <div className="mx-auto flex w-full max-w-6xl px-4 pt-3 md:px-8">
+          <div
+            role="status"
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-2 ${
+              pendientes.length > 0 || fallaActivar ? 'bg-amber-100 text-amber-950 ring-1 ring-amber-400/60' : 'bg-surface-container-low text-on-surface-variant'
+            }`}
           >
-            <Icon name="volume_up" className="text-[17px]" />
-            Activar sonido
-          </button>
+            <p className="text-[12px] leading-snug">
+              {fallaActivar
+                ? `El navegador sigue bloqueando el sonido.${enIphone() ? ' En iPhone revisa que el interruptor de silencio esté apagado y el volumen subido.' : ' Revisa los permisos de sonido del sitio.'}`
+                : sonidoYaActivado()
+                  ? 'El navegador pausó el sonido de avisos. Toca para reactivarlo.'
+                  : 'El sonido avisa cuando te pagan. Toca cualquier parte del panel o este botón para activarlo.'}
+            </p>
+            <button
+              type="button"
+              onClick={async () => setFallaActivar(!(await activarSonido()))}
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-inverse-surface px-4 text-[12px] font-bold text-surface active:scale-95"
+            >
+              <Icon name="volume_up" className="text-[17px]" />
+              Activar sonido
+            </button>
+          </div>
         </div>
       )}
 

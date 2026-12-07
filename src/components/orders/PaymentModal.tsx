@@ -20,26 +20,28 @@ export function PaymentModal({ onClose, ...cobro }: PaymentModalProps) {
       onClose={onClose}
       labelledBy={titulo}
       cerrarAlTocarFuera
-      className="items-start justify-center overflow-y-auto p-1 backdrop:bg-inverse-surface/65 backdrop:backdrop-blur-sm min-[360px]:p-3 sm:p-4"
+      className="items-center justify-center p-2 backdrop:bg-inverse-surface/65 backdrop:backdrop-blur-sm sm:p-4"
     >
-      <div className="relative my-auto flex w-full max-w-md flex-col gap-4 rounded-3xl bg-surface-container-lowest p-2 shadow-2xl ring-1 ring-surface-variant/80 min-[360px]:p-4">
-        <div className="flex items-center justify-between border-b border-surface-variant/40 pb-3">
+      <div className="relative flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl ring-1 ring-surface-variant/80">
+        <div className="flex shrink-0 items-center justify-between border-b border-surface-variant/40 px-4 py-2">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
               CoDi • Banco de México
             </span>
-            <h1 id={titulo} className="font-headline text-lg font-bold text-on-surface">Pago de tu pedido</h1>
+            <h1 id={titulo} className="font-headline text-base font-bold leading-tight text-on-surface">Pago de tu pedido</h1>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana emergente"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-on-surface-variant transition-colors hover:bg-surface-variant active:scale-95"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container text-on-surface-variant transition-colors hover:bg-surface-variant active:scale-95"
           >
             <Icon name="close" className="text-[20px]" />
           </button>
         </div>
-        <CobroTienda {...cobro} />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2">
+          <CobroTienda {...cobro} />
+        </div>
       </div>
     </Modal>
   )

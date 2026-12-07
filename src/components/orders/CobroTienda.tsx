@@ -19,7 +19,7 @@ type CobroTiendaProps = {
 }
 
 const BOTON =
-  'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
+  'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
 
 /** Cobro de un pedido de la tienda: QR o notificación, con reintentos. */
 export function CobroTienda({ token, pedido, telefono, refrescar }: CobroTiendaProps) {

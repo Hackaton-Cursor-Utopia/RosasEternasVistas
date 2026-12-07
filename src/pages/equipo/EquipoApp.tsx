@@ -8,6 +8,7 @@ import { ATELIER } from '../../lib/atelier'
 import { USE_MOCKS } from '../../lib/env'
 import { cerrarSesion, iniciarSesion, sesionActual, type Usuario } from '../../api/auth'
 import { EVENTO_SIN_SESION, mensajeError } from '../../api/client'
+import { instalarDesbloqueo } from '../../lib/sonido'
 
 export function EquipoApp() {
   // undefined: comprobando la sesión; null: sin sesión.
@@ -42,6 +43,9 @@ export function EquipoApp() {
   }
 
   useEffect(comprobar, [comprobar])
+
+  // El primer toque en el panel (p. ej. el de iniciar sesión) reanuda el audio: sin un gesto, Safari lo bloquea.
+  useEffect(() => instalarDesbloqueo(), [])
 
   // Cualquier 401 de una pantalla del panel regresa aquí mismo, sin redirigir.
   useEffect(() => {
