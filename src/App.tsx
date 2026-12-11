@@ -19,6 +19,7 @@ const PersonalizarPage = lazy(() =>
 )
 
 const TITULOS: Array<[string, string]> = [
+  ['/ramo/', 'Ramo'],
   ['/personalizar', 'Taller 3D'],
   ['/carrito', 'Mi carrito'],
   ['/favoritos', 'Mis favoritos'],
@@ -54,6 +55,7 @@ export default function App() {
             {/* La tienda vive en /tienda; la portada (/) lleva ahí conservando los filtros del enlace. */}
             <Route path="/" element={<PortadaATienda />} />
             <Route path="/tienda" element={<CatalogPage />} />
+            <Route path="/ramo/:id" element={<CatalogPage />} />
             <Route path="/carrito" element={<CartPage />} />
             <Route path="/personalizar" element={<PersonalizarPage />} />
             <Route path="/favoritos" element={<FavoritosPage />} />

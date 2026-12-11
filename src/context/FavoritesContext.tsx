@@ -7,6 +7,8 @@ type FavoritesContextValue = {
   count: number
   isFavorite: (productId: string) => boolean
   toggleFavorite: (productId: string) => boolean
+  /** Agrega varios a la vez sin quitar los que ya había. Devuelve cuántos eran nuevos. */
+  addFavorites: (productIds: string[]) => number
   toast: string | null
 }
 
@@ -46,6 +48,16 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     return !exists
   }
 
+  const addFavorites = (productIds: string[]) => {
+    const nuevos = [...new Set(productIds)].filter((id) => !favorites.includes(id))
+    if (nuevos.length > 0) {
+      setFavorites((prev) => [...prev, ...nuevos.filter((id) => !prev.includes(id))])
+      setToast(nuevos.length === 1 ? 'Guardado en favoritos' : `${nuevos.length} ramos guardados en favoritos`)
+      setTimeout(() => setToast(null), 2400)
+    }
+    return nuevos.length
+  }
+
   const isFavorite = (productId: string) => favorites.includes(productId)
 
   return (
@@ -55,6 +67,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         count: favorites.length,
         isFavorite,
         toggleFavorite,
+        addFavorites,
         toast,
       }}
     >

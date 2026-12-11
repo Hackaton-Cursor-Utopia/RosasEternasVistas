@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { Icon } from '../ui/Icon'
+import { BotonCompartir } from '../ui/BotonCompartir'
 import { Modal } from '../ui/Modal'
 import { formatMxn } from '../../lib/format'
 import { useFavorites } from '../../context/FavoritesContext'
@@ -74,6 +75,15 @@ export function QuickViewModal({
                 Sin foto
               </div>
             )}
+
+            {/* Compartir */}
+            <BotonCompartir
+              titulo={product.nombre}
+              texto={`🌸 Mira este ramo eterno: ${product.nombre} (${formatMxn(product.precioUnitario)} MXN) - Dulce Eternidad CDMX`}
+              url={`/ramo/${product.id}`}
+              ariaLabel={`Compartir ${product.nombre}`}
+              className="absolute top-3 left-14 flex h-9 w-9 items-center justify-center rounded-full bg-surface-container-lowest/90 text-primary shadow-sm backdrop-blur-md active:scale-75 transition-all"
+            />
 
             {/* Corazón */}
             <button

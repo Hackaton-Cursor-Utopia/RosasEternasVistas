@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { DeliveryModal } from '../components/catalog/DeliveryModal'
 import { ProductCard } from '../components/catalog/ProductCard'
 import { QuickViewModal } from '../components/catalog/QuickViewModal'
@@ -15,6 +15,8 @@ import type { MetodoEntrega, Producto } from '../types/models'
 
 export function CatalogPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { id: ramoId } = useParams()
   const { startCheckout } = useCheckout()
   const { agregar, cantidadDe, cuenta } = useCart()
   const [aviso, setAviso] = useState('')
@@ -45,7 +47,38 @@ export function CatalogPage() {
   const [modalChoice, setModalChoice] = useState<MetodoEntrega>('envio')
   const [quickViewProduct, setQuickViewProduct] = useState<Producto | null>(null)
 
+  // /ramo/:id abre la vista rápida de ese ramo sobre la tienda (enlace compartido).
+  const ramoCompartido = ramoId ? productos.find((p) => p.id === ramoId) : undefined
+  const ramoAbierto = ramoCompartido ?? quickViewProduct
+  const yaNoDisponible = Boolean(ramoId) && !loading && !error && !ramoCompartido
+  const saliendo = useRef(false)
+
+  // El ramo del enlace ya no está en la tienda: aviso discreto y tienda normal.
+  useEffect(() => {
+    if (yaNoDisponible) {
+      navigate('/tienda', { replace: true, state: { aviso: 'Este ramo ya no está disponible.' } })
+    }
+  }, [yaNoDisponible, navigate])
+
+  useEffect(() => {
+    if (!ramoCompartido) return
+    document.title = `${ramoCompartido.nombre} · Dulce Eternidad`
+  }, [ramoCompartido])
+
+  const cerrarVistaRapida = () => {
+    if (ramoId) {
+      if (!saliendo.current) navigate('/tienda', { replace: true })
+    } else {
+      setQuickViewProduct(null)
+    }
+  }
+
+  const avisoRuta = (location.state as { aviso?: string } | null)?.aviso ?? ''
+  const [avisoRutaCerrado, setAvisoRutaCerrado] = useState('')
+  const avisoVisible = aviso || (avisoRutaCerrado === location.key ? '' : avisoRuta)
+
   const goCheckout = (product: Producto, entrega: MetodoEntrega) => {
+    saliendo.current = true
     startCheckout(product, entrega)
     navigate('/checkout')
   }
@@ -239,14 +272,14 @@ export function CatalogPage() {
       </div>
 
       {/* Aviso al agregar (lo leen los lectores de pantalla) y acceso directo al carrito */}
-      <div role="status" aria-live="polite" className={aviso ? 'fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-6' : 'sr-only'}>
-        {aviso && (
+      <div role="status" aria-live="polite" className={avisoVisible ? 'fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-6' : 'sr-only'}>
+        {avisoVisible && (
           <p className="flex max-w-md items-center gap-3 rounded-2xl bg-inverse-surface px-4 py-3 text-[12px] font-semibold text-white shadow-lg">
-            <span>{aviso}</span>
+            <span>{avisoVisible}</span>
             <Link to="/carrito" className="shrink-0 rounded-lg bg-white px-3 py-2 text-[12px] font-bold text-primary">
               Ver carrito ({cuenta})
             </Link>
-            <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso('')} className="shrink-0 text-white">
+            <button type="button" aria-label="Cerrar aviso" onClick={() => { setAviso(''); setAvisoRutaCerrado(location.key) }} className="shrink-0 text-white">
               <Icon name="close" className="text-[18px]" />
             </button>
           </p>
@@ -268,17 +301,17 @@ export function CatalogPage() {
       )}
 
       {/* Modal de Vista Rápida */}
-      {quickViewProduct && (
+      {ramoAbierto && (
         <QuickViewModal
-          product={quickViewProduct}
-          delivery={deliveryById[quickViewProduct.id] ?? null}
+          product={ramoAbierto}
+          delivery={deliveryById[ramoAbierto.id] ?? null}
           onDelivery={(choice) =>
-            setDeliveryById((current) => ({ ...current, [quickViewProduct.id]: choice }))
+            setDeliveryById((current) => ({ ...current, [ramoAbierto.id]: choice }))
           }
-          onClose={() => setQuickViewProduct(null)}
+          onClose={cerrarVistaRapida}
           onBuy={(prod, del) => goCheckout(prod, del)}
           onAdd={alAgregar}
-          enCarrito={cantidadDe(quickViewProduct.id)}
+          enCarrito={cantidadDe(ramoAbierto.id)}
         />
       )}
     </AppShell>

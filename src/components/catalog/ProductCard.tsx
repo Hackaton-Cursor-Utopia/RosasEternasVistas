@@ -1,6 +1,7 @@
 import { formatMxn } from '../../lib/format'
 import type { MetodoEntrega, Producto } from '../../types/models'
 import { Icon } from '../ui/Icon'
+import { BotonCompartir } from '../ui/BotonCompartir'
 import { useFavorites } from '../../context/FavoritesContext'
 import { waUrl } from '../../lib/whatsapp'
 
@@ -96,6 +97,15 @@ export function ProductCard({
             Hecho a mano en CDMX
           </span>
         </div>
+
+        {/* Compartir (junto al corazón) */}
+        <BotonCompartir
+          titulo={product.nombre}
+          texto={`🌸 Mira este ramo eterno: ${product.nombre} (${formatMxn(product.precioUnitario)} MXN) - Dulce Eternidad CDMX`}
+          url={`/ramo/${product.id}`}
+          ariaLabel={`Compartir ${product.nombre}`}
+          className="absolute top-3 right-14 flex h-9 w-9 items-center justify-center rounded-full bg-surface-container-lowest/90 text-primary shadow-sm backdrop-blur-md active:scale-75 transition-all hover:bg-white"
+        />
 
         {/* Botón Favoritos Corazón */}
         <button
