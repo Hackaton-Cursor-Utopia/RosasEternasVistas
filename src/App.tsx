@@ -1,16 +1,22 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AvisoSinConexion } from './components/ui/AvisoSinConexion'
 import { CartProvider } from './context/CartContext'
 import { CheckoutProvider } from './context/CheckoutContext'
 import { FavoritesProvider } from './context/FavoritesContext'
-import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
-import { CheckoutPage } from './pages/CheckoutPage'
-import { ConfirmacionPage } from './pages/ConfirmacionPage'
-import { FavoritosPage } from './pages/FavoritosPage'
-import { PedidosPage } from './pages/PedidosPage'
-import { PersonalizarPage } from './pages/PersonalizarPage'
+
+// El catálogo va en el paquete inicial; el resto de pantallas se descarga al entrar en ellas.
+const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })))
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })))
+const ConfirmacionPage = lazy(() =>
+  import('./pages/ConfirmacionPage').then((m) => ({ default: m.ConfirmacionPage })),
+)
+const FavoritosPage = lazy(() => import('./pages/FavoritosPage').then((m) => ({ default: m.FavoritosPage })))
+const PedidosPage = lazy(() => import('./pages/PedidosPage').then((m) => ({ default: m.PedidosPage })))
+const PersonalizarPage = lazy(() =>
+  import('./pages/PersonalizarPage').then((m) => ({ default: m.PersonalizarPage })),
+)
 
 const TITULOS: Array<[string, string]> = [
   ['/personalizar', 'Taller 3D'],
@@ -43,6 +49,7 @@ export default function App() {
       <FavoritesProvider>
         <CartProvider>
         <CheckoutProvider>
+          <Suspense fallback={<div role="status" aria-label="Cargando" className="min-h-dvh" />}>
           <Routes>
             {/* La tienda vive en /tienda; la portada (/) lleva ahí conservando los filtros del enlace. */}
             <Route path="/" element={<PortadaATienda />} />
@@ -56,6 +63,7 @@ export default function App() {
             {/* Cualquier otra dirección lleva al catálogo */}
             <Route path="*" element={<Navigate to="/tienda" replace />} />
           </Routes>
+          </Suspense>
           <AvisoSinConexion />
         </CheckoutProvider>
         </CartProvider>

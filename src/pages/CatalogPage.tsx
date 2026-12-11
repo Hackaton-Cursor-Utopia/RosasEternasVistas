@@ -25,23 +25,20 @@ export function CatalogPage() {
     error,
     ocasion,
     setOcasion,
-    coleccion,
-    setColeccion,
-    limpiarFiltros,
+    ocasionesConProductos,
     recargar,
   } = useCatalog()
 
   // Filtros con las opciones activas del servidor.
   const { catalogos } = useCatalogos(true)
-  const ocasiones = opcionesActivas(catalogos?.Ocasiones).map((o) => ({
-    id: o.clave,
-    label: o.nombre,
-    icon: o.icono || 'local_florist',
-  }))
-  const colecciones = opcionesActivas(catalogos?.Colecciones).map((c) => ({
-    id: c.clave,
-    label: c.nombre,
-  }))
+  // "Todas" siempre; las demás solo si tienen ramos. Antes de cargar la lista no hay ninguna otra.
+  const ocasiones = opcionesActivas(catalogos?.Ocasiones)
+    .filter((o) => o.clave !== 'todas' && ocasionesConProductos.has(o.clave))
+    .map((o) => ({ id: o.clave, label: o.nombre, icon: o.icono || 'local_florist' }))
+  const pildorasOcasion = [
+    { id: 'todas', label: 'Todas', icon: 'arrow_back_ios_new' },
+    ...ocasiones,
+  ]
 
   const [deliveryById, setDeliveryById] = useState<Record<string, MetodoEntrega | null>>({})
   const [modalProduct, setModalProduct] = useState<Producto | null>(null)
@@ -124,7 +121,7 @@ export function CatalogPage() {
           </div>
         </Link>
 
-        {/* Filtros de Ocasión y Colección */}
+        {/* Filtros de Ocasión */}
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h3 className="font-headline text-xl md:text-2xl font-semibold text-primary">
@@ -139,7 +136,7 @@ export function CatalogPage() {
 
           {/* Ocasiones: Píldoras con Icono */}
           <div className="no-scrollbar -mx-4 md:mx-0 flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap px-4 md:px-0 pb-1">
-            {ocasiones.map((item) => {
+            {pildorasOcasion.map((item) => {
               const active = ocasion === item.id
               return (
                 <button
@@ -153,41 +150,6 @@ export function CatalogPage() {
                   }`}
                 >
                   <Icon name={item.icon} className="text-[16px]" />
-                  {item.label}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Colecciones: Píldoras limpias sin números confusos */}
-          <div className="no-scrollbar -mx-4 md:mx-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap px-4 md:px-0 pb-1">
-            <button
-              type="button"
-              onClick={() => setColeccion('todas')}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[11px] font-bold transition-all ${
-                coleccion === 'todas'
-                  ? 'bg-surface-container-high text-primary ring-2 ring-primary shadow-xs'
-                  : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${coleccion === 'todas' ? 'bg-primary' : 'bg-surface-variant'}`} />
-              Todas las ediciones
-            </button>
-
-            {colecciones.map((item) => {
-              const active = coleccion === item.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setColeccion(item.id)}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[11px] font-bold transition-all ${
-                    active
-                      ? 'bg-surface-container-high text-primary ring-2 ring-primary shadow-xs'
-                      : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
-                  }`}
-                >
-                  <span className={`h-2 w-2 rounded-full ${active ? 'bg-primary' : 'bg-surface-variant'}`} />
                   {item.label}
                 </button>
               )
@@ -229,7 +191,7 @@ export function CatalogPage() {
           </div>
         )}
 
-        {/* Estado Vacío Amigable si los filtros no arrojan resultados */}
+        {/* Estado vacío: no hay ramos disponibles. Con la lista cargada, cada ocasión mostrada tiene ramos. */}
         {!loading && !error && productos.length === 0 && (
           <div className="mx-auto w-full max-w-md">
             <Vacio
@@ -243,28 +205,6 @@ export function CatalogPage() {
             >
               Diseñar mi ramo
             </Link>
-          </div>
-        )}
-
-        {!loading && !error && productos.length > 0 && filtrados.length === 0 && (
-          <div className="mx-auto max-w-md w-full rounded-3xl bg-surface-container-lowest p-8 text-center shadow-xs ring-1 ring-surface-variant/60 my-4">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-secondary-container/30 text-primary">
-              <Icon name="filter_alt_off" className="text-[28px]" />
-            </div>
-            <h4 className="font-headline text-xl font-bold text-on-surface mt-3">
-              No hay ramos con esos filtros
-            </h4>
-            <p className="mt-1 text-[13px] text-on-surface-variant leading-relaxed">
-              Prueba cambiando la ocasión o la edición para ver otros arreglos artesanales disponibles.
-            </p>
-            <button
-              type="button"
-              onClick={limpiarFiltros}
-              className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-[13px] font-bold text-on-primary shadow-sm hover:opacity-95 transition-all"
-            >
-              <Icon name="refresh" className="text-[16px]" />
-              Quitar filtros
-            </button>
           </div>
         )}
 

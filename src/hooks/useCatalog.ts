@@ -11,8 +11,7 @@ export function useCatalog() {
   const [error, setError] = useState<string | null>(null)
 
   // Leemos filtros de la URL para permitir compartir y navegación con historial
-  const ocasion = searchParams.get('ocasion') || 'todas'
-  const coleccion = searchParams.get('coleccion') || 'todas'
+  const ocasionPedida = searchParams.get('ocasion') || 'todas'
 
   const setOcasion = useCallback(
     (nuevaOcasion: string) => {
@@ -28,25 +27,6 @@ export function useCatalog() {
     },
     [setSearchParams],
   )
-
-  const setColeccion = useCallback(
-    (nuevaColeccion: string) => {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        if (nuevaColeccion === 'todas') {
-          next.delete('coleccion')
-        } else {
-          next.set('coleccion', nuevaColeccion)
-        }
-        return next
-      })
-    },
-    [setSearchParams],
-  )
-
-  const limpiarFiltros = useCallback(() => {
-    setSearchParams(new URLSearchParams())
-  }, [setSearchParams])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -72,14 +52,34 @@ export function useCatalog() {
     return () => window.removeEventListener('catalogo-updated', handleUpdate)
   }, [load])
 
-  // Combinación (intersección) de ambos filtros
-  const filtrados = useMemo(() => {
-    return productos.filter((item) => {
-      const matchOcasion = ocasion === 'todas' || item.ocasion === ocasion
-      const matchColeccion = coleccion === 'todas' || item.coleccion === coleccion
-      return matchOcasion && matchColeccion
-    })
-  }, [productos, ocasion, coleccion])
+  // Solo hay píldora para las ocasiones que tienen al menos un ramo en la lista cargada.
+  const ocasionesConProductos = useMemo(
+    () => new Set(productos.map((p) => p.ocasion).filter(Boolean)),
+    [productos],
+  )
+
+  // Una ocasión de la URL sin productos equivale a "todas".
+  const ocasionInvalida =
+    !loading && !error && ocasionPedida !== 'todas' && !ocasionesConProductos.has(ocasionPedida)
+  const ocasion = ocasionInvalida ? 'todas' : ocasionPedida
+
+  // Se limpia el parámetro para que la URL refleje lo que se ve.
+  useEffect(() => {
+    if (!ocasionInvalida) return
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('ocasion')
+        return next
+      },
+      { replace: true },
+    )
+  }, [ocasionInvalida, setSearchParams])
+
+  const filtrados = useMemo(
+    () => (ocasion === 'todas' ? productos : productos.filter((item) => item.ocasion === ocasion)),
+    [productos, ocasion],
+  )
 
   return {
     productos,
@@ -88,9 +88,7 @@ export function useCatalog() {
     error,
     ocasion,
     setOcasion,
-    coleccion,
-    setColeccion,
-    limpiarFiltros,
+    ocasionesConProductos,
     recargar: load,
   }
 }

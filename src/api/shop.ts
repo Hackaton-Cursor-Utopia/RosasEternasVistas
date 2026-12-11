@@ -101,6 +101,8 @@ interface ProductoTiendaApi {
   name: string
   description: string
   category: string
+  /** Clave de la ocasión (p. ej. "san-valentin") o null. */
+  occasion?: string | null
   pieces: number
   color: string | null
   badge: string | null
@@ -112,9 +114,9 @@ interface ProductoTiendaApi {
 
 /**
  * Catálogo público: solo arreglos activos y con existencias (`GET /api/shop/products`).
- * Ese endpoint no trae ocasión ni colección: se toman, solo para los filtros, de
- * `GET /api/products` (público, sin sesión). Si esa segunda consulta falla, el catálogo
- * se muestra igual, sin filtros. Ambas peticiones van sin cookies para que el service
+ * La ocasión viene en cada item (`occasion`); si no viene, y para SKU, colección, IVA y
+ * existencias, se toma de `GET /api/products` (público, sin sesión). Si esa segunda consulta
+ * falla, el catálogo se muestra igual. Ambas peticiones van sin cookies para que el service
  * worker pueda guardarlas sin mezclar datos de una sesión del panel.
  */
 export async function fetchCatalogoTienda(): Promise<Producto[]> {
@@ -145,7 +147,7 @@ export async function fetchCatalogoTienda(): Promise<Producto[]> {
         descripcion: i.description,
         tipo: 'arreglo' as const,
         categoria: i.category,
-        ocasion: e?.ocasion ?? '',
+        ocasion: i.occasion ?? e?.ocasion ?? '',
         coleccion: e?.coleccion ?? '',
         color: i.color ?? undefined,
         piezas: i.pieces,
