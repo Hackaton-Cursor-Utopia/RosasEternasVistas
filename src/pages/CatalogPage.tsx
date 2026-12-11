@@ -82,16 +82,11 @@ export function CatalogPage() {
     <AppShell kicker="Catálogo de Rosas">
       <div className="flex w-full flex-col gap-6 md:gap-8">
         {/* Franja Informativa Florería */}
-        <div className="flex items-center justify-between rounded-2xl bg-secondary-container/30 px-4 py-2.5 shadow-xs">
-          <div className="flex min-w-0 items-center gap-2">
-            <Icon name="local_florist" className="shrink-0 text-[18px] text-primary" filled />
-            <p className="truncate text-[11px] md:text-[12px] font-bold text-on-surface">
-              Envíos en toda CDMX • Reserva con anticipación tus fechas especiales
-            </p>
-          </div>
-          <span className="ml-2 shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] md:text-[11px] font-bold tracking-wide text-primary uppercase">
-            Express 2 hrs
-          </span>
+        <div className="flex items-center gap-2 rounded-2xl bg-secondary-container/30 px-4 py-2.5 shadow-xs">
+          <Icon name="local_florist" className="shrink-0 text-[18px] text-primary" filled />
+          <p className="min-w-0 truncate text-[11px] md:text-[12px] font-bold text-on-surface">
+            Envíos en toda CDMX • Reserva con anticipación tus fechas especiales
+          </p>
         </div>
 
         {/* Hero Banner Taller Atelier 3D */}
