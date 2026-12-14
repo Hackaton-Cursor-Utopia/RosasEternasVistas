@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { AvisoSinConexion } from './components/ui/AvisoSinConexion'
 import { CartProvider } from './context/CartContext'
 import { CheckoutProvider } from './context/CheckoutContext'
@@ -38,6 +38,27 @@ function TituloDePagina() {
   return null
 }
 
+/** La tienda y la vista de un ramo (/ramo/:id) son la misma pantalla: abrir o cerrar un ramo no mueve el scroll. */
+const esCatalogo = (ruta: string) => ruta === '/tienda' || ruta.startsWith('/ramo/')
+
+/**
+ * Al entrar a otra pantalla se empieza desde arriba (p. ej. "Comprar ahora" abre el checkout en
+ * el paso 1, no a la altura donde estaba el ramo). Con "atrás" (POP) no se toca el scroll.
+ */
+function ArribaAlCambiarDePantalla() {
+  const { pathname } = useLocation()
+  const tipo = useNavigationType()
+  const anterior = useRef(pathname)
+  useLayoutEffect(() => {
+    const desde = anterior.current
+    anterior.current = pathname
+    if (desde === pathname || tipo === 'POP') return
+    if (esCatalogo(desde) && esCatalogo(pathname)) return
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [pathname, tipo])
+  return null
+}
+
 function PortadaATienda() {
   const { search } = useLocation()
   return <Navigate to={{ pathname: '/tienda', search }} replace />
@@ -47,6 +68,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <TituloDePagina />
+      <ArribaAlCambiarDePantalla />
       <FavoritesProvider>
         <CartProvider>
         <CheckoutProvider>
