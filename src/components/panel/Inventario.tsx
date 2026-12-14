@@ -350,7 +350,10 @@ function TarjetaArreglo({ p, ocasion, onStock, onAlternar, onEditar, onVender }:
         <div className="flex w-full flex-wrap gap-2">
           {onEditar && (
             <button type="button" onClick={onEditar} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-surface-container-lowest px-3.5 text-[12px] font-bold text-primary">
-              <Icon name="edit" className="text-[16px]" />
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 fill-none stroke-current" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
               Editar
             </button>
           )}
