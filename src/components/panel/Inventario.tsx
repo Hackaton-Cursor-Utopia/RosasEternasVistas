@@ -349,8 +349,8 @@ function TarjetaArreglo({ p, ocasion, onStock, onAlternar, onEditar, onVender }:
         </button>
         <div className="flex w-full flex-wrap gap-2">
           {onEditar && (
-            <button type="button" onClick={onEditar} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-secondary-container px-3.5 text-[12px] font-bold text-on-secondary-container">
-              <Icon name="edit" className="text-[15px]" />
+            <button type="button" onClick={onEditar} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-surface-container-lowest px-3.5 text-[12px] font-bold text-primary">
+              <Icon name="edit" className="text-[16px]" />
               Editar
             </button>
           )}
