@@ -71,6 +71,10 @@ export function AvisoDemoJurado() {
             <p className="text-[14px] leading-relaxed text-on-surface">
               <Texto />
             </p>
+            {/* Igual que PEY_MAX_AMOUNT del staging (render.yaml). */}
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-950">
+              Límite de compra: $5.00 MXN por pedido.
+            </p>
             <button
               type="button"
               autoFocus

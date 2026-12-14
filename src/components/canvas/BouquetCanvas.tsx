@@ -103,13 +103,13 @@ function BouquetLayer({
 
 /**
  * Ajustes de posición vertical (translateY) del moño por variante de cantidad de rosas.
- * - 6 rosas:  bajado (+25%) hasta la zona estrecha del amarre del papel sin recortar las puntas del listón.
+ * - 6 rosas:  bajado (+15%) hasta la zona estrecha del amarre del papel sin recortar las puntas del listón.
  * - 12 rosas: bajado (+7.5%) para ubicarse entre los pliegues y debajo de la corona de 12 rosas.
  * - 24 rosas: bajado (+10.5%) para coincidir con la cintura del domo ancho de 24 rosas.
  * - 50 rosas: bajado (+13.5%) para calzar exactamente en el amarre inferior del ramo de 50 rosas.
  */
 export const MONO_OFFSETS: Record<number, string> = {
-  6: 'translateY(25%)',
+  6: 'translateY(15%)',
   12: 'translateY(7.5%)',
   24: 'translateY(10.5%)',
   50: 'translateY(13.5%)',
