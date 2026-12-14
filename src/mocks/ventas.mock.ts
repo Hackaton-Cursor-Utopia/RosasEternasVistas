@@ -31,6 +31,9 @@ const MINUTOS_VIGENCIA = 15
 
 type Almacen = { dia: string; lista: VentaDemo[] }
 
+/** Datos de entrega que el servidor devuelve y la semilla no trae. */
+type EntregaDemo = { scheduled_at?: string | null; delivery_type?: 'pickup' | 'delivery' }
+
 const esSemilla = (r: VentaDemo) => r.token.startsWith('semilla-')
 
 function leer(): VentaDemo[] {
@@ -182,8 +185,10 @@ function registrar(
     })),
     payments: metodo ? [nuevoCobro(metodo, monto, anticipo)] : [],
   }
-  const registro: VentaDemo = {
+  const registro: VentaDemo & EntregaDemo = {
     token: `demo-${id}`,
+    scheduled_at: body.delivery?.scheduled_at ?? null,
+    delivery_type: entrega,
     venta,
     items: cotizacion.items.map((i) => ({
       name: i.name,
@@ -206,9 +211,44 @@ function registrar(
     total: Number(venta.total),
     pagadoHoy: 0,
     saldoRestante: Number(venta.total),
-    estado: 'taller',
+    estado: 'channel' in body && body.immediate_delivery ? 'listo' : 'taller',
     referencia: folio,
     estadoPago: 'pendiente',
+    // Venta del panel: aparece en Pedidos aunque no se haya cobrado. La de la tienda pide el código del cliente.
+    tipoVenta: 'channel' in body ? (body.immediate_delivery ? 'existencia' : 'encargo') : undefined,
+    canal: 'channel' in body ? (body.channel === 'express' ? 'express' : 'mostrador') : 'tienda',
+    requiereCodigoEntrega: !('channel' in body),
+    entregaProgramada: body.delivery?.scheduled_at ?? null,
+    direccion: body.delivery?.address
+      ? `${body.delivery.address.street}, ${body.delivery.address.neighborhood}`
+      : undefined,
+    direccionDetalle: body.delivery?.address
+      ? {
+          calle: body.delivery.address.street,
+          interior: body.delivery.address.interior ?? null,
+          colonia: body.delivery.address.neighborhood,
+          alcaldia: null,
+          cp: body.delivery.address.postal_code,
+          referencias: body.delivery.address.references ?? null,
+          recibe: null,
+          telRecibe: null,
+        }
+      : null,
+    lineas: cotizacion.items.map((i, n) => ({
+      nombre: i.name,
+      cantidad: i.qty,
+      piezas: body.items[n]?.custom?.roses ?? null,
+      precioUnitario: Number(i.unit_price),
+      total: Number(i.line_total),
+      personalizado: Boolean(body.items[n]?.custom),
+      colorRosas: body.items[n]?.custom?.rose_color ?? null,
+      colorRosas2: null,
+      colorPapel: body.items[n]?.custom?.paper ?? null,
+      colorPapel2: null,
+      colorMono: body.items[n]?.custom?.ribbon ?? null,
+      extras: i.extras.map((e) => e.name),
+      imagenUrl: null,
+    })),
   })
   return registro
 }
@@ -270,6 +310,10 @@ export function consultarPedidoDemo(token: string): PedidoTienda {
   const registro = leer().find((r) => r.token === token)
   if (!registro) throw new Error('Pedido de demostración no encontrado.')
   const { venta, items } = registro
+  const entregaDemo = registro as VentaDemo & EntregaDemo
+  // Código de 4 dígitos derivado del folio; solo existe cuando ya hay algo pagado.
+  const digitos = venta.folio.replace(/\D/g, '')
+  const codigo = digitos.slice(-4).padStart(4, '0')
   const vigente = venta.payments.findLast((p) => p.status === 'pending') ?? null
   return {
     order_number: venta.id,
@@ -285,6 +329,9 @@ export function consultarPedidoDemo(token: string): PedidoTienda {
     payment: vigente,
     payment_plan: venta.payment_plan,
     can_retry: !vigente && venta.status !== 'paid',
+    delivery_code: Number(venta.amount_paid) > 0 ? codigo : null,
+    scheduled_at: entregaDemo.scheduled_at ?? null,
+    delivery_type: entregaDemo.delivery_type ?? 'pickup',
   }
 }
 

@@ -13,6 +13,7 @@ import { guardarMiPedido } from '../lib/misPedidos'
 import { waUrl } from '../lib/whatsapp'
 import { crearPedidoTienda, type MetodoTienda, type NuevoPedidoTienda } from '../api/shop'
 import { isApiError, mensajeError, pushPudoLlegar, segundosDeEspera } from '../api/client'
+import { SelectorHorario } from '../components/entrega/SelectorHorario'
 import { useEspera } from '../hooks/useEspera'
 import { useCotizacion } from '../hooks/useCotizacion'
 import { useEnLinea } from '../hooks/useEnLinea'
@@ -105,6 +106,11 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const [tocadoTelefono, setTocadoTelefono] = useState(false)
   const [tocadoCalle, setTocadoCalle] = useState(false)
   const [creando, setCreando] = useState(false)
+  // Horario de entrega o recolección (inicio ISO del bloque).
+  const [horario, setHorario] = useState<string | null>(null)
+  const [errorHorario, setErrorHorario] = useState<string | null>(null)
+  const [clavePlazas, setClavePlazas] = useState(0)
+  const [tocadoHorario, setTocadoHorario] = useState(false)
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [pushDudoso, setPushDudoso] = useState(false)
   const enCurso = useRef(false)
@@ -113,6 +119,8 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const pushEnEspera = espera.segundos > 0
 
   const renglones = useMemo(() => lineas.map((l) => renglonDe(l.product, l.qty)), [lineas])
+  // Los ramos del Taller 3D se confeccionan: necesitan más días de margen.
+  const porEncargo = lineas.some((l) => Boolean(l.product.personalizacion))
   const unico = lineas.length === 1 ? lineas[0].product : null
   // Precios, IVA, envío y anticipo salen de la cotización del servidor.
   const {
@@ -153,12 +161,13 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const paso1Completado = Boolean(nombre.trim() && telefono.length >= 10)
   const paso2Completado =
     entrega === 'recoger' || Boolean(calleNumero.trim() && colonia.trim() && postalValido)
-  // Orden: datos, pago y al final entrega. Un paso solo cuenta como hecho si los anteriores lo están
-  // (así "Entrega" no aparece palomeada antes de llenar los datos). El pago ya trae un método elegido.
+  // Orden: datos, entrega y pago. Un paso solo cuenta como hecho si los anteriores lo están.
+  // La entrega necesita además el horario. El pago ya trae un método elegido.
+  const paso2Listo = paso1Completado && paso2Completado && Boolean(horario)
   const pasos = [
     { id: 'ck-sec-datos', texto: 'Datos', completo: paso1Completado },
-    { id: 'ck-sec-pago', texto: 'Pago', completo: paso1Completado },
-    { id: 'ck-sec-entrega', texto: 'Entrega', completo: paso1Completado && paso2Completado },
+    { id: 'ck-sec-entrega', texto: 'Entrega', completo: paso2Listo },
+    { id: 'ck-sec-pago', texto: 'Pago', completo: paso2Listo },
   ]
   // El paso actual es el primero que falta; con todo listo, el último.
   const primeroPendiente = pasos.findIndex((paso) => !paso.completo)
@@ -171,6 +180,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
     entrega === 'envio' && !calleNumero.trim() && 'calle y número',
     entrega === 'envio' && !colonia.trim() && 'colonia',
     entrega === 'envio' && !postalValido && 'código postal',
+    !horario && 'fecha y horario de entrega',
     !aceptaPrivacidad && 'aceptar el aviso de privacidad',
   ].filter((f): f is string => Boolean(f))
   const listoParaPagar = faltantes.length === 0
@@ -228,6 +238,12 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
       return
     }
 
+    if (!horario) {
+      setTocadoHorario(true)
+      corregir('ck-horario', 'Elige la fecha y el horario de entrega.')
+      return
+    }
+
     if (!aceptaPrivacidad) {
       setFaltaPrivacidad(true)
       corregir('ck-privacidad', 'Para pagar, acepta el aviso de privacidad.')
@@ -246,6 +262,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
 
     setCreando(true)
     setErrorGeneral(null)
+    setErrorHorario(null)
     setPushDudoso(false)
 
     const p = unico?.personalizacion
@@ -266,6 +283,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
         entrega === 'envio'
           ? {
               type: 'delivery',
+              scheduled_at: horario,
               address: {
                 street: calleNumero.trim(),
                 interior: interior.trim() || undefined,
@@ -274,7 +292,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 references: referencias.trim() || undefined,
               },
             }
-          : { type: 'pickup', branch_name: sucursalSeleccionada.nombre },
+          : { type: 'pickup', branch_name: sucursalSeleccionada.nombre, scheduled_at: horario },
       pay_method: metodo,
       payment_plan: modalidad === 'anticipo' ? 'deposit' : 'full',
       expected_total: cotizacion.total,
@@ -310,6 +328,16 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
     } catch (err) {
       // Si falla, el servidor no guarda nada: se puede reintentar con el mismo formulario.
       // Si pey no confirmó una notificación, puede haber llegado: se avisa aparte.
+      if (isApiError(err) && err.code === 'SLOT_TAKEN') {
+        // Alguien tomó ese horario: se quita, se recarga la disponibilidad y se avisa junto al selector.
+        setHorario(null)
+        setClavePlazas((n) => n + 1)
+        setErrorHorario(mensajeError(err, 'Ese horario ya no está disponible. Elige otro.'))
+        setCreando(false)
+        enCurso.current = false
+        document.getElementById('ck-horario')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
       espera.iniciar(segundosDeEspera(err))
       if (pushPudoLlegar(err)) setPushDudoso(true)
       else setErrorGeneral(mensajeError(err, 'No se pudo crear el pedido. Intenta de nuevo.'))
@@ -540,99 +568,10 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
 
             </section>
 
-            {/* 2. Pago / Anticipo */}
-            <section id="ck-sec-pago" className="scroll-mt-36 rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 flex flex-col gap-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-headline text-base font-bold text-on-surface">2. Pago con CoDi</h2>
-                <MarcaPeyCodi />
-              </div>
-
-              {/* El anticipo solo aparece si el servidor lo acepta en la tienda. */}
-              {permiteAnticipo && (
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cuánto pagas hoy?</legend>
-                  {(
-                    [
-                      ['completo', 'Pago completo', `Pagas ${pesos(total)} MXN hoy.`],
-                      [
-                        'anticipo',
-                        `${cotizacion?.deposit_percent ?? 50}% hoy y el resto al recibir tu ramo`,
-                        `Hoy ${pesos(montoAnticipo)} MXN · Al recibir ${pesos(restoAnticipo)} MXN.`,
-                      ],
-                    ] as const
-                  ).map(([valor, titulo, nota]) => (
-                    <label
-                      key={valor}
-                      className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
-                        modalidad === valor
-                          ? 'bg-primary/5 ring-2 ring-primary'
-                          : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="modalidad-pago"
-                        value={valor}
-                        checked={modalidad === valor}
-                        onChange={() => setModalidad(valor)}
-                        className="size-4 shrink-0 accent-primary"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
-                        <span className="block text-[12px] leading-snug text-on-surface-variant">{nota}</span>
-                      </span>
-                    </label>
-                  ))}
-                  {modalidad === 'anticipo' && (
-                    <p className="flex items-start gap-1.5 text-[12px] leading-snug text-on-surface-variant">
-                      <Icon name="info" className="mt-0.5 text-[15px] shrink-0" />
-                      Cuando recibas tu ramo te llega una notificación CoDi a tu celular por el resto; solo la aceptas.
-                    </p>
-                  )}
-                </fieldset>
-              )}
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cómo quieres recibir el cobro?</legend>
-                {(
-                  [
-                    ['push', 'send_to_mobile', 'Notificación a mi celular', 'Te llega a la app de tu banco y solo la aceptas.'],
-                    ['qr', 'qr_code_2', 'Código QR', 'Lo escaneas con la app de tu banco desde otro celular.'],
-                  ] as const
-                ).map(([valor, icono, titulo, nota]) => (
-                  <label
-                    key={valor}
-                    className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
-                      metodo === valor
-                        ? 'bg-primary/5 ring-2 ring-primary'
-                        : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="metodo-cobro"
-                      value={valor}
-                      checked={metodo === valor}
-                      onChange={() => setMetodo(valor)}
-                      className="size-4 shrink-0 accent-primary"
-                    />
-                    <Icon name={icono} className="text-[24px] text-primary" />
-                    <span className="min-w-0">
-                      <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
-                      <span className="block text-[12px] leading-snug text-on-surface-variant">
-                        {valor === 'push' && telefono.length === 10 ? `Llegará al ${telefono.slice(0, 2)} ${telefono.slice(2, 6)} ${telefono.slice(6)}. ` : ''}
-                        {nota}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-
-            </section>
-            {/* 3. Entrega */}
+            {/* 2. Entrega */}
             <section id="ck-sec-entrega" className="scroll-mt-36 rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 flex flex-col gap-3.5">
               <h2 className="font-headline text-base font-bold text-on-surface">
-                3. Entrega en CDMX
+                2. Entrega en CDMX
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -760,7 +699,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                       <div key={suc.id} className="rounded-2xl bg-surface-container-low p-4 ring-1 ring-surface-variant/60">
                         <p className="text-[13px] font-bold text-on-surface">{suc.nombre}</p>
                         <p className="mt-0.5 text-[12px] text-on-surface-variant">{suc.direccion}</p>
-                        <p className="mt-1 text-[11px] font-semibold text-tertiary">Punto exacto y horario: {suc.horario.charAt(0).toLowerCase() + suc.horario.slice(1)}</p>
+                        <p className="mt-1 text-[11px] font-semibold text-tertiary">Punto exacto dentro del local: {suc.horario.charAt(0).toLowerCase() + suc.horario.slice(1)}</p>
                       </div>
                     ) : (
                       <button
@@ -785,6 +724,112 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                   )}
                 </div>
               )}
+
+              <SelectorHorario
+                key={clavePlazas}
+                id="ck-horario"
+                valor={horario}
+                onCambio={(v) => {
+                  setHorario(v)
+                  if (v) setErrorHorario(null)
+                }}
+                porEncargo={porEncargo}
+                titulo={entrega === 'envio' ? '¿Cuándo te lo llevamos?' : '¿Cuándo pasas por él?'}
+                invalido={(tocadoHorario && !horario) || Boolean(errorHorario)}
+              />
+              {errorHorario && (
+                <p role="alert" className="text-[12px] font-bold text-error">{errorHorario}</p>
+              )}
+            </section>
+
+            {/* 3. Pago / Anticipo */}
+            <section id="ck-sec-pago" className="scroll-mt-36 rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-headline text-base font-bold text-on-surface">3. Pago con CoDi</h2>
+                <MarcaPeyCodi />
+              </div>
+
+              {/* El anticipo solo aparece si el servidor lo acepta en la tienda. */}
+              {permiteAnticipo && (
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cuánto pagas hoy?</legend>
+                  {(
+                    [
+                      ['completo', 'Pago completo', `Pagas ${pesos(total)} MXN hoy.`],
+                      [
+                        'anticipo',
+                        `${cotizacion?.deposit_percent ?? 50}% hoy y el resto al recibir tu ramo`,
+                        `Hoy ${pesos(montoAnticipo)} MXN · Al recibir ${pesos(restoAnticipo)} MXN.`,
+                      ],
+                    ] as const
+                  ).map(([valor, titulo, nota]) => (
+                    <label
+                      key={valor}
+                      className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
+                        modalidad === valor
+                          ? 'bg-primary/5 ring-2 ring-primary'
+                          : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="modalidad-pago"
+                        value={valor}
+                        checked={modalidad === valor}
+                        onChange={() => setModalidad(valor)}
+                        className="size-4 shrink-0 accent-primary"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
+                        <span className="block text-[12px] leading-snug text-on-surface-variant">{nota}</span>
+                      </span>
+                    </label>
+                  ))}
+                  {modalidad === 'anticipo' && (
+                    <p className="flex items-start gap-1.5 text-[12px] leading-snug text-on-surface-variant">
+                      <Icon name="info" className="mt-0.5 text-[15px] shrink-0" />
+                      Cuando recibas tu ramo te llega una notificación CoDi a tu celular por el resto; solo la aceptas.
+                    </p>
+                  )}
+                </fieldset>
+              )}
+
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cómo quieres recibir el cobro?</legend>
+                {(
+                  [
+                    ['push', 'send_to_mobile', 'Notificación a mi celular', 'Te llega a la app de tu banco y solo la aceptas.'],
+                    ['qr', 'qr_code_2', 'Código QR', 'Lo escaneas con la app de tu banco desde otro celular.'],
+                  ] as const
+                ).map(([valor, icono, titulo, nota]) => (
+                  <label
+                    key={valor}
+                    className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
+                      metodo === valor
+                        ? 'bg-primary/5 ring-2 ring-primary'
+                        : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="metodo-cobro"
+                      value={valor}
+                      checked={metodo === valor}
+                      onChange={() => setMetodo(valor)}
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    <Icon name={icono} className="text-[24px] text-primary" />
+                    <span className="min-w-0">
+                      <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
+                      <span className="block text-[12px] leading-snug text-on-surface-variant">
+                        {valor === 'push' && telefono.length === 10 ? `Llegará al ${telefono.slice(0, 2)} ${telefono.slice(2, 6)} ${telefono.slice(6)}. ` : ''}
+                        {nota}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+
             </section>
 
             {/* Aviso de privacidad: último requisito antes de pagar */}

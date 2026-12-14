@@ -5,6 +5,11 @@ import { Cargando, ErrorBloque, Vacio } from '../ui/Estados'
 import { CobroVentaModal } from './CobroVentaModal'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
+import { EstadoPedidoControl } from './EstadoPedidoControl'
+import { EntregarPedidoDialog } from './EntregarPedidoDialog'
+import { EntregaPedido, LineasPedido } from './DetallePedidoInfo'
+import { entregaCorta } from '../../lib/direccionPedido'
+import { describirHorario } from '../../api/horarios'
 import { formatMxn, formatMxnExact } from '../../lib/format'
 import { waUrl } from '../../lib/whatsapp'
 import type { PedidoGuardado } from '../../lib/ordersStorage'
@@ -14,6 +19,7 @@ import {
   type CobroSaldoAuto,
   liquidarSaldoPedidoApi,
   type EstadoOperativo,
+  type OpcionesEstado,
 } from '../../api/orders'
 import { solicitarQrCobroCodi } from '../../api/payments'
 import { mensajeError } from '../../api/client'
@@ -30,7 +36,7 @@ const FILTROS: Array<{ id: FiltroEstado; label: string; icon: string }> = [
   { id: 'entregado', label: 'Entregados', icon: 'task_alt' },
 ]
 
-export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'todos' | 'revision' }) {
+export function LibroPedidos({ filtroInicial = 'todos', folioInicial }: { filtroInicial?: 'todos' | 'revision'; folioInicial?: string }) {
   const [filtro, setFiltro] = useState<FiltroEstado>(filtroInicial)
   const [pedidos, setPedidos] = useState<PedidoGuardado[] | null>(null)
   const [errorLista, setErrorLista] = useState<string | null>(null)
@@ -44,6 +50,11 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
   // Pago por otro medio: primero se elige cómo pagaron y luego se confirma.
   const [otroMedio, setOtroMedio] = useState<'efectivo' | 'transferencia' | null>(null)
   const enCurso = useRef(false)
+  // Pedido que se abre solo al llegar de "Ver pedido en Pedidos" (una sola vez).
+  const folioPendiente = useRef(folioInicial?.toUpperCase() ?? null)
+  const [entregando, setEntregando] = useState<PedidoGuardado | null>(null)
+  const [cambiando, setCambiando] = useState<string | null>(null)
+  const [errorAccion, setErrorAccion] = useState<string | null>(null)
 
   // El libro se lee del servidor; si falla se dice, sin sustituirlo por datos locales.
   const recargarPedidos = useCallback(async () => {
@@ -51,6 +62,13 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
       const list = await fetchPedidos()
       setPedidos(list)
       setErrorLista(null)
+      if (folioPendiente.current) {
+        const buscado = list.find((p) => p.folio.toUpperCase() === folioPendiente.current)
+        if (buscado) {
+          folioPendiente.current = null
+          setPedidoDetalle(buscado)
+        }
+      }
       setPedidoDetalle((actual) =>
         actual ? (list.find((p) => p.folio === actual.folio) ?? actual) : actual,
       )
@@ -105,27 +123,41 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
     }
   }
 
-  const handleCambiarEstado = (nuevoEstado: EstadoOperativo) => {
-    if (!pedidoDetalle) return
-    // Un pedido de la tienda con anticipo: al entregarlo el servidor manda el cobro CoDi del resto.
-    if (
-      nuevoEstado === 'entregado' &&
-      !pedidoDetalle.tipoVenta &&
-      pedidoDetalle.saldoRestante > 0 &&
-      (pedidoDetalle.montoPagado ?? pedidoDetalle.pagadoHoy) > 0 &&
-      !window.confirm(
-        `Al marcarlo como entregado se enviará una notificación de cobro CoDi por ${formatMxn(pedidoDetalle.saldoRestante)} al celular ${pedidoDetalle.clienteTelefono}. ¿Continuar?`,
-      )
-    ) {
+  // Un toque en el estado. "Entregado" pasa por su diálogo (código del cliente o confirmación).
+  const cambiarEstado = (pedido: PedidoGuardado, nuevoEstado: EstadoOperativo) => {
+    if (pedido.estado === 'entregado' || pedido.estado === nuevoEstado) return
+    setErrorAccion(null)
+    setErrorDetalle(null)
+    if (nuevoEstado === 'entregado') {
+      setEntregando(pedido)
       return
     }
+    if (enCurso.current) return
+    enCurso.current = true
+    setCambiando(pedido.folio)
     setAvisoCobro(null)
-    void ejecutar(async () => {
-      const res = await updateEstadoPedido(pedidoDetalle.folio, nuevoEstado)
-      setPedidoDetalle(res.pedido)
-      setAvisoCobro(res.cobroSaldo)
-      await recargarPedidos()
-    }, 'No se pudo cambiar el estado.')
+    updateEstadoPedido(pedido.folio, nuevoEstado)
+      .then(async (res) => {
+        setPedidoDetalle((actual) => (actual?.folio === res.pedido.folio ? res.pedido : actual))
+        await recargarPedidos()
+      })
+      .catch((err: unknown) => {
+        const mensaje = mensajeError(err, 'No se pudo cambiar el estado.')
+        setErrorAccion(`${pedido.folio}: ${mensaje}`)
+        setErrorDetalle(mensaje)
+      })
+      .finally(() => {
+        enCurso.current = false
+        setCambiando(null)
+      })
+  }
+
+  const confirmarEntrega = async (pedido: PedidoGuardado, opciones: OpcionesEstado): Promise<CobroSaldoAuto | null> => {
+    const res = await updateEstadoPedido(pedido.folio, 'entregado', opciones)
+    setPedidoDetalle((actual) => (actual?.folio === res.pedido.folio ? res.pedido : actual))
+    setAvisoCobro(res.cobroSaldo)
+    await recargarPedidos()
+    return res.cobroSaldo
   }
 
   const handleCobrarConQr = () => {
@@ -251,6 +283,10 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
         <ErrorBloque mensaje={errorLista} onReintentar={() => recargarPedidos()} />
       )}
 
+      {errorAccion && (
+        <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">{errorAccion}</p>
+      )}
+
       {/* Cuadrícula de Tarjetas de Pedidos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {pedidosFiltrados.length === 0 ? (
@@ -324,17 +360,19 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                         {pedido.colorPapel ? ` • Papel: ${pedido.colorPapel}` : ''}
                       </p>
                     )}
-                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-on-surface-variant">
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-on-surface">
                       <Icon
                         name={pedido.entrega === 'envio' ? 'local_shipping' : 'storefront'}
-                        className="text-[14px] text-primary"
+                        className="text-[15px] text-primary"
                       />
-                      <span className="truncate">
-                        {pedido.entrega === 'envio'
-                          ? `Envío: ${pedido.direccion || 'CDMX'}`
-                          : `Pick-up: ${pedido.sucursalNombre || 'Local Dulce Eternidad (UPIICSA)'}`}
-                      </span>
+                      <span className="truncate">{entregaCorta(pedido)}</span>
                     </div>
+                    {pedido.entregaProgramada && (
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-on-surface-variant">
+                        <Icon name="event" className="text-[14px] text-primary" />
+                        <span className="truncate first-letter:uppercase">{describirHorario(pedido.entregaProgramada)}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Nota interna breve si existe */}
@@ -373,6 +411,15 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       )}
                     </div>
                   </div>
+
+                  {pedido.estado === 'entregado' ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-emerald-50 px-3 py-2 text-[12px] font-bold text-emerald-900">
+                      <span className="flex items-center gap-1"><Icon name="task_alt" className="text-[15px]" /> Entregado</span>
+                      {pedido.saldoRestante <= 0 && <span className="flex items-center gap-1"><Icon name="verified" className="text-[15px]" /> Vendido y liquidado</span>}
+                    </div>
+                  ) : (
+                    <EstadoPedidoControl pedido={pedido} onElegir={(e) => cambiarEstado(pedido, e)} deshabilitado={cambiando === pedido.folio} />
+                  )}
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     {/* Botón real: la tarjeta entera también abre el detalle con el ratón, pero el teclado y los lectores llegan por aquí. */}
@@ -596,7 +643,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                   {pedidoDetalle.estado !== 'entregado' && (
                     <button
                       type="button"
-                      onClick={() => handleCambiarEstado('entregado')}
+                      onClick={() => cambiarEstado(pedidoDetalle, 'entregado')}
                       className="shrink-0 flex items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-800 active:scale-95 transition-all shadow-xs"
                     >
                       <Icon name="task_alt" className="text-[15px]" />
@@ -614,130 +661,44 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                 />
               )}
 
-              {/* 2. Control de Estado de Confección & Entrega */}
+              {/* 2. Estado del pedido */}
               <div className="rounded-2xl bg-surface-container-low p-4">
-                <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block mb-2.5">
-                  Actualizar Estado Operativo en Tiempo Real
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarEstado('taller')}
-                    className={`flex flex-col items-center justify-center rounded-xl p-2.5 text-center text-[11px] font-bold transition-all ${
-                      pedidoDetalle.estado === 'taller'
-                        ? 'bg-primary text-on-primary shadow-sm'
-                        : 'bg-surface-container-lowest text-on-surface hover:bg-surface-variant/50'
-                    }`}
-                  >
-                    <Icon name="content_cut" className="text-[18px] mb-1" />
-                    <span>En Taller</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarEstado('listo')}
-                    className={`flex flex-col items-center justify-center rounded-xl p-2.5 text-center text-[11px] font-bold transition-all ${
-                      pedidoDetalle.estado === 'listo'
-                        ? 'bg-primary text-on-primary shadow-sm'
-                        : 'bg-surface-container-lowest text-on-surface hover:bg-surface-variant/50'
-                    }`}
-                  >
-                    <Icon name="inventory_2" className="text-[18px] mb-1" />
-                    <span>Listo en Vitrina</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarEstado('envio')}
-                    className={`flex flex-col items-center justify-center rounded-xl p-2.5 text-center text-[11px] font-bold transition-all ${
-                      pedidoDetalle.estado === 'envio'
-                        ? 'bg-primary text-on-primary shadow-sm'
-                        : 'bg-surface-container-lowest text-on-surface hover:bg-surface-variant/50'
-                    }`}
-                  >
-                    <Icon name="local_shipping" className="text-[18px] mb-1" />
-                    <span>En Ruta CDMX</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarEstado('entregado')}
-                    className={`flex flex-col items-center justify-center rounded-xl p-2.5 text-center text-[11px] font-bold transition-all ${
-                      pedidoDetalle.estado === 'entregado'
-                        ? 'bg-emerald-700 text-white shadow-sm ring-2 ring-emerald-700'
-                        : 'bg-surface-container-lowest text-on-surface hover:bg-surface-variant/50'
-                    }`}
-                  >
-                    <Icon name="task_alt" className="text-[18px] mb-1" />
-                    <span>Entregado</span>
-                  </button>
-                </div>
+                <p className="mb-2.5 block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Estado del pedido</p>
+                {pedidoDetalle.estado === 'entregado' ? (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-bold text-emerald-800">
+                    <span className="flex items-center gap-1"><Icon name="task_alt" className="text-[18px]" /> Entregado</span>
+                    {pedidoDetalle.saldoRestante <= 0 && <span className="flex items-center gap-1"><Icon name="verified" className="text-[18px]" /> Vendido y liquidado</span>}
+                  </p>
+                ) : (
+                  <EstadoPedidoControl pedido={pedidoDetalle} onElegir={(e) => cambiarEstado(pedidoDetalle, e)} deshabilitado={cambiando === pedidoDetalle.folio} grande />
+                )}
               </div>
 
-              {/* 3. Datos del Cliente y Logística */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="rounded-2xl border border-surface-variant/60 p-4 space-y-1.5 text-[12px]">
-                  <p className="text-[10px] font-bold text-on-surface-variant uppercase">
-                    Comprador / Contacto
-                  </p>
-                  <p className="font-bold text-base text-on-surface">
-                    {pedidoDetalle.clienteNombre}
-                  </p>
-                  <p className="flex items-center gap-1.5 text-tertiary font-semibold">
+              {/* 3. Cliente y entrega */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5 rounded-2xl border border-surface-variant/60 p-4 text-[12px]">
+                  <p className="text-[10px] font-bold uppercase text-on-surface-variant">Cliente</p>
+                  <p className="text-base font-bold text-on-surface">{pedidoDetalle.clienteNombre}</p>
+                  <p className="flex items-center gap-1.5 font-semibold text-tertiary">
                     <Icon name="chat" className="text-[15px]" />
                     {pedidoDetalle.clienteTelefono || 'Sin teléfono'}
                   </p>
-                  <p className="text-on-surface-variant text-[11px]">
-                    Modalidad:{' '}
-                    <strong className="text-on-surface uppercase">
-                      {pedidoDetalle.tipoVenta === 'existencia' ? 'Venta mostrador' : 'Encargo taller'}
+                  <p className="text-[11px] text-on-surface-variant">
+                    Origen:{' '}
+                    <strong className="text-on-surface">
+                      {pedidoDetalle.canal === 'tienda' || (!pedidoDetalle.canal && !pedidoDetalle.tipoVenta)
+                        ? 'Tienda en línea'
+                        : pedidoDetalle.tipoVenta === 'existencia'
+                          ? 'Venta mostrador'
+                          : 'Encargo taller'}
                     </strong>
                   </p>
                 </div>
-
-                <div className="rounded-2xl border border-surface-variant/60 p-4 space-y-1.5 text-[12px]">
-                  <p className="text-[10px] font-bold text-on-surface-variant uppercase">
-                    Logística & Entrega
-                  </p>
-                  <p className="font-bold text-on-surface flex items-center gap-1.5">
-                    <Icon
-                      name={pedidoDetalle.entrega === 'envio' ? 'local_shipping' : 'storefront'}
-                      className="text-[16px] text-primary"
-                    />
-                    {pedidoDetalle.entrega === 'envio'
-                      ? 'Envío a domicilio CDMX'
-                      : 'Recoger en el local (UPIICSA)'}
-                  </p>
-                  <p className="text-on-surface-variant text-[11px]">
-                    Destino: {pedidoDetalle.direccion || pedidoDetalle.sucursalNombre || 'Por confirmar'}
-                  </p>
-                </div>
+                <EntregaPedido pedido={pedidoDetalle} />
               </div>
 
-              {/* 4. Especificaciones del Ramo */}
-              <div className="rounded-2xl border border-surface-variant/60 p-4 space-y-2 text-[12px]">
-                <p className="text-[10px] font-bold text-on-surface-variant uppercase">
-                  Especificaciones del Arreglo Floral
-                </p>
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-on-surface">
-                    {pedidoDetalle.productoNombre}
-                  </span>
-                  <span className="rounded-full bg-secondary-container/40 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-                    {pedidoDetalle.productoPiezas} Rosas Satinadas
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-on-surface-variant pt-1 border-t border-surface-variant/40">
-                  <div>
-                    Tono de pétalos:{' '}
-                    <strong className="text-on-surface">{pedidoDetalle.colorRosas || 'Estándar'}</strong>
-                  </div>
-                  <div>
-                    Envoltura:{' '}
-                    <strong className="text-on-surface">{pedidoDetalle.colorPapel || 'Coreana'}</strong>
-                  </div>
-                </div>
-              </div>
+              {/* 4. Qué lleva el pedido */}
+              <LineasPedido pedido={pedidoDetalle} />
 
               {/* 5. Dedicatoria Manuscrita si existe */}
               {(pedidoDetalle.dedicatoriaMensaje || pedidoDetalle.dedicatoriaPara) && (
@@ -832,6 +793,15 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
             </div>
           </div>
         </Modal>
+      )}
+
+      {entregando && (
+        <EntregarPedidoDialog
+          key={entregando.folio}
+          pedido={entregando}
+          onConfirmar={(opciones) => confirmarEntrega(entregando, opciones)}
+          onCerrar={() => setEntregando(null)}
+        />
       )}
 
       {cobro && (

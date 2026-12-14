@@ -197,6 +197,8 @@ export type TipoEntregaApi = 'pickup' | 'delivery'
 export interface EntregaVenta {
   type: TipoEntregaApi
   branch_name?: string
+  /** Inicio del horario elegido (ISO con zona). Ver api/horarios.ts. */
+  scheduled_at?: string
   address?: {
     street: string
     interior?: string
@@ -313,4 +315,9 @@ export interface PedidoTienda {
   payment_plan?: 'full' | 'deposit'
   can_retry: boolean
   created_at?: string
+  /** Código de 4 dígitos para quien entrega; solo existe una vez que hay algo pagado. */
+  delivery_code?: string | null
+  /** Inicio ISO del horario de entrega o recolección. */
+  scheduled_at?: string | null
+  delivery_type?: TipoEntregaApi
 }

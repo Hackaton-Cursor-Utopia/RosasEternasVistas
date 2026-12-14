@@ -7,7 +7,7 @@ import { ClientesSaldos } from '../components/panel/ClientesSaldos'
 import { HistorialVentas } from '../components/panel/HistorialVentas'
 import { PuntoDeVenta } from '../components/panel/PuntoDeVenta'
 import { QrImprimibles } from '../components/panel/QrImprimibles'
-import { VendedorExpress } from '../components/panel/VendedorExpress'
+import { TallerPanel } from '../components/panel/TallerPanel'
 import { Icon } from '../components/ui/Icon'
 
 /*
@@ -41,9 +41,12 @@ export function PanelPage() {
   const [tabVendedor, setTabVendedor] = useState<SubTabVendedor>('nueva')
   // Al venir de un aviso de pagos en revisión, el libro abre ya filtrado.
   const [pedidosEnRevision, setPedidosEnRevision] = useState(false)
+  // Folio que el libro abre solo (atajo "Ver pedido en Pedidos" tras una venta).
+  const [folioAbrir, setFolioAbrir] = useState<string | undefined>(undefined)
 
-  const irAPedidos = (enRevision: boolean) => {
+  const irAPedidos = (enRevision: boolean, folio?: string) => {
     setPedidosEnRevision(enRevision)
+    setFolioAbrir(folio)
     setTabVendedor('pedidos')
     setModo('vender')
   }
@@ -103,15 +106,15 @@ export function PanelPage() {
         {/* Renderizado Dinámico */}
         {modo === 'vender' ? (
           tabVendedor === 'nueva' ? (
-            <PuntoDeVenta />
+            <PuntoDeVenta onVerPedido={(folio) => irAPedidos(false, folio)} />
           ) : tabVendedor === 'encargo' ? (
-            <VendedorExpress />
+            <TallerPanel onVerPedido={(folio) => irAPedidos(false, folio)} />
           ) : tabVendedor === 'cobrar' ? (
             <ClientesSaldos soloPendientes />
           ) : tabVendedor === 'qr' ? (
             <QrImprimibles />
           ) : (
-            <LibroPedidos key={pedidosEnRevision ? 'revision' : 'todos'} filtroInicial={pedidosEnRevision ? 'revision' : 'todos'} />
+            <LibroPedidos key={`${pedidosEnRevision ? 'revision' : 'todos'}-${folioAbrir ?? ''}`} filtroInicial={pedidosEnRevision ? 'revision' : 'todos'} folioInicial={folioAbrir} />
           )
         ) : tabAdmin === 'resumen' ? (
           <Resumen

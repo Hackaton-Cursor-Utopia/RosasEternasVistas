@@ -6,6 +6,7 @@ import { Cargando, ErrorBloque, Vacio } from '../components/ui/Estados'
 import { formatMxn } from '../lib/format'
 import { buscarMiPedido, misPedidos, type PedidoDispositivo } from '../lib/misPedidos'
 import { waUrl } from '../lib/whatsapp'
+import { EntregaPedido } from '../components/entrega/EntregaPedido'
 import { PaymentModal } from '../components/orders/PaymentModal'
 import { usePedidoTienda } from '../hooks/usePedidoTienda'
 
@@ -461,6 +462,9 @@ function DetallePedido({ token, local, onCerrar }: DetallePedidoProps) {
                     })}
                   </div>
                 </div>
+
+                {/* Entrega y código: solo cuando ya hay algo pagado */}
+                {Number(pedido.amount_paid) > 0 && <EntregaPedido pedido={pedido} />}
 
                 {/* Resumen del Ramo y Saldo */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">

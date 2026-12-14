@@ -12,7 +12,7 @@ export const SUCURSALES: Sucursal[] = [
     id: 'upiicsa',
     nombre: 'Local Dulce Eternidad (UPIICSA)',
     direccion: 'Av. Té 950, Col. Granjas México, Iztacalco, C.P. 08400',
-    horario: 'Se confirman por WhatsApp',
+    horario: 'Se confirma por WhatsApp',
   },
 ]
 

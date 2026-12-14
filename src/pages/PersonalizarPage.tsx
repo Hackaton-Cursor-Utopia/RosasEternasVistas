@@ -60,8 +60,8 @@ export function PersonalizarPage() {
   const [de, setDe] = useState('')
   const [mensajeCaligrafia, setMensajeCaligrafia] = useState('')
 
-  // 7. Entrega
-  const [entrega, setEntrega] = useState<MetodoEntrega>('envio')
+  // La entrega (envío o recoger) y el horario se eligen en Finalizar pedido; aquí se cotiza con envío.
+  const entrega: MetodoEntrega = 'envio'
 
   // Opciones activas del servidor
   const coloresRosas = opcionesDeColor(catalogos?.ColoresRosas)
@@ -214,7 +214,7 @@ export function PersonalizarPage() {
   const handleContinuarCheckout = async () => {
     const producto = await armarUnaVez()
     if (!producto) return
-    startCheckout(producto, entrega)
+    startCheckout(producto, null)
     navigate('/checkout')
   }
 
@@ -238,7 +238,6 @@ Hola Dulce Eternidad, diseñé un ramo en su Taller 3D con estas especificacione
 • *Extras de lujo:* ${
     extrasSeleccionados.length > 0 ? extrasSeleccionados.map(nombreExtra).join(', ') : 'Ninguno'
   }
-• *Entrega:* ${entrega === 'envio' ? 'Envío a domicilio CDMX' : 'Recoger en taller'}
 • *Para:* ${para || 'N/A'} (De: ${de || 'N/A'})
 • *Dedicatoria manuscrita:* "${mensajeCaligrafia || 'Sin dedicatoria'}"
 ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
@@ -685,46 +684,6 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
                     className="mt-1 w-full rounded-xl bg-surface-container-low px-3 py-2 text-[12px] text-on-surface ring-1 ring-surface-variant/60 outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
-              </div>
-            </section>
-
-            {/* 7. Método de Entrega en CDMX */}
-            <section className="rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60">
-              <label className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider block mb-3">
-                7. Método de Entrega en CDMX
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setEntrega('envio')}
-                  className={`flex flex-col items-center justify-center rounded-xl p-3 text-center transition-all ${
-                    entrega === 'envio'
-                      ? 'bg-primary text-on-primary shadow-sm'
-                      : 'bg-surface-container-low text-on-surface ring-1 ring-surface-variant/60 hover:bg-surface-container'
-                  }`}
-                >
-                  <span className="text-[12px] font-bold">🛵 Envío a Domicilio</span>
-                  <span className={`text-[10px] mt-0.5 ${entrega === 'envio' ? 'text-on-primary/80' : 'text-on-surface-variant'}`}>
-                    {entrega === 'envio' && cotizacion
-                      ? `+ ${formatMxn(cotizacion.shipping_cost)} MXN (CDMX)`
-                      : 'Con costo de envío (CDMX)'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setEntrega('recoger')}
-                  className={`flex flex-col items-center justify-center rounded-xl p-3 text-center transition-all ${
-                    entrega === 'recoger'
-                      ? 'bg-primary text-on-primary shadow-sm'
-                      : 'bg-surface-container-low text-on-surface ring-1 ring-surface-variant/60 hover:bg-surface-container'
-                  }`}
-                >
-                  <span className="text-[12px] font-bold">📦 Recoger en Local UPIICSA</span>
-                  <span className={`text-[10px] mt-0.5 ${entrega === 'recoger' ? 'text-on-primary/80' : 'text-on-surface-variant'}`}>
-                    Sin Costo Extra
-                  </span>
-                </button>
               </div>
             </section>
 

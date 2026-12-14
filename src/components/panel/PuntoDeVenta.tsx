@@ -9,7 +9,8 @@ import { isApiError, mensajeError, pushPudoLlegar, segundosDeEspera } from '../.
 import { useCotizacion } from '../../hooks/useCotizacion'
 import { useEspera } from '../../hooks/useEspera'
 import { useClaveIntento } from '../../lib/idempotencia'
-import { SUCURSALES } from '../../lib/atelier'
+import { EntregaVentaForm } from './EntregaVentaForm'
+import { ENTREGA_VACIA, entregaParaVenta, validarEntrega, type DatosEntrega } from '../../lib/entregaVenta'
 import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
 import { vistaPreviaIva } from '../../lib/iva'
 import type { Producto, RenglonVenta } from '../../types/models'
@@ -27,7 +28,7 @@ type Linea = {
 type Anticipo = '30' | '50' | 'otro'
 
 const BTN = 'flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
-const CAMPO = 'min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-[14px] ring-1 ring-surface-variant/70'
+const CAMPO = 'min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-base md:text-[14px] ring-1 ring-surface-variant/70'
 const ROTULO = 'text-[11px] font-bold uppercase tracking-wider text-on-surface-variant'
 
 /** En centavos enteros para no arrastrar errores de punto flotante. */
@@ -47,7 +48,7 @@ function Interruptor({ id, activo, onCambiar, texto, ayuda }: { id: string; acti
   )
 }
 
-export function PuntoDeVenta() {
+export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) => void }) {
   const [productos, setProductos] = useState<Producto[] | null>(null)
   const [errorInventario, setErrorInventario] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -69,6 +70,8 @@ export function PuntoDeVenta() {
   const [duda, setDuda] = useState(false)
   const [registrada, setRegistrada] = useState<{ id: number; folio: string; cobroId: number | null } | null>(null)
   const [mostrarCobro, setMostrarCobro] = useState(false)
+  const [entrega, setEntrega] = useState<DatosEntrega>(ENTREGA_VACIA)
+  const [faltantes, setFaltantes] = useState(false)
   const enCurso = useRef(false)
   const consecutivo = useRef(0)
   const intento = useClaveIntento()
@@ -139,7 +142,7 @@ export function PuntoDeVenta() {
       ? { product_id: Number(l.producto.id), qty: l.qty }
       : { express: { name: l.express!.nombre, unit_price_net: l.express!.precio, save_to_inventory: l.express!.guardar }, qty: l.qty },
   )
-  const { cotizacion, error: errorCotizacion, cargando: cotizando, recargar: recotizar } = useCotizacion(renglones.length ? renglones : null, 'pickup')
+  const { cotizacion, error: errorCotizacion, cargando: cotizando, recargar: recotizar } = useCotizacion(renglones.length ? renglones : null, entrega.modo === 'domicilio' ? 'delivery' : 'pickup')
 
   // --- Anticipo: vista previa a partir del total del servidor (el servidor confirma al cobrar) ---
   const totalC = cotizacion ? centavos(cotizacion.total) : null
@@ -193,6 +196,12 @@ export function PuntoDeVenta() {
       if (!anticipoValido) return setError('El anticipo debe ser mayor a $0 y menor al total.')
     }
     if (cobrar === 'push' && !tel) return setError('Para enviar la notificación se necesita el teléfono del cliente.')
+    if (entrega.modo !== 'ahora' && !tel) return setError('Para entregar después se necesitan el nombre y el teléfono del cliente.')
+    const faltaEntrega = validarEntrega(entrega)
+    if (faltaEntrega) {
+      setFaltantes(true)
+      return setError(faltaEntrega)
+    }
 
     const hayExpress = carrito.some((l) => l.express)
     const body: NuevaVenta = {
@@ -207,10 +216,10 @@ export function PuntoDeVenta() {
       items: carrito.map((l, i) => ({ ...renglones[i], description: l.nota.trim() || undefined })),
       customer: tel ? { name: nom, phone: tel } : undefined,
       charge: { method: cobrar },
-      delivery: { type: 'pickup', branch_name: SUCURSALES[0].nombre },
+      delivery: entregaParaVenta(entrega),
       expected_total: cotizacion.total,
       // Todo del inventario y entregado en mostrador: el servidor lo pasa a "Listo" al liquidarse.
-      immediate_delivery: hayExpress ? undefined : true,
+      immediate_delivery: hayExpress || entrega.modo !== 'ahora' ? undefined : true,
     }
 
     if (enCurso.current) return
@@ -245,6 +254,8 @@ export function PuntoDeVenta() {
     setTelefono('')
     setClienteExistente(false)
     setSugerencias([])
+    setEntrega(ENTREGA_VACIA)
+    setFaltantes(false)
     setModalidad('full')
     setAnticipo('30')
     setOtroMonto('')
@@ -257,7 +268,7 @@ export function PuntoDeVenta() {
 
   return (
     <div className="grid grid-cols-1 items-start gap-6 pb-8 lg:grid-cols-12">
-      <div className="flex flex-col gap-4 lg:col-span-7">
+      <div className="min-w-0 flex flex-col gap-4 lg:col-span-7">
         <h2 className="font-headline text-xl font-bold text-primary">Nueva venta</h2>
         <Interruptor id={ids.express} activo={express} onCambiar={setExpress} texto="Venta express" ayuda="Un arreglo que no está en el inventario: solo nombre y precio." />
 
@@ -279,7 +290,6 @@ export function PuntoDeVenta() {
               <dl id={ids.exDesglose} className="mt-2 rounded-xl bg-surface-container-low px-3 py-2 text-[13px]" aria-live="polite">
                 <div className="flex justify-between"><dt className="text-on-surface-variant">IVA ({vistaExpress?.tasaPorcentaje ?? 16} %)</dt><dd className="font-semibold tabular-nums">{vistaExpress ? formatMxnExact(vistaExpress.iva) : '—'}</dd></div>
                 <div className="flex justify-between"><dt className="font-bold">Total (vista previa)</dt><dd className="font-bold tabular-nums text-primary">{vistaExpress ? formatMxnExact(vistaExpress.total) : '—'}</dd></div>
-                <p className="mt-1 text-[11px] text-on-surface-variant">El servidor confirma el total al cotizar y al cobrar.</p>
               </dl>
             </div>
             <Interruptor id={ids.guardar} activo={guardarInventario} onCambiar={setGuardarInventario} texto="Guardar en inventario" ayuda="Apagado: se vende una sola vez y no queda en el catálogo." />
@@ -335,7 +345,7 @@ export function PuntoDeVenta() {
         )}
       </div>
 
-      <div className="flex flex-col gap-4 lg:col-span-5">
+      <div className="min-w-0 flex flex-col gap-4 lg:col-span-5">
         <section aria-labelledby="carrito-titulo" className="flex flex-col gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-4">
           <h2 id="carrito-titulo" className="font-headline text-lg font-bold">Carrito</h2>
           {carrito.length === 0 ? (
@@ -385,6 +395,8 @@ export function PuntoDeVenta() {
             </dl>
           )}
         </section>
+
+        <EntregaVentaForm valor={entrega} onCambio={setEntrega} porEncargo={false} deshabilitado={bloqueado} mostrarFaltantes={faltantes} />
 
         <fieldset disabled={bloqueado} className="flex flex-col gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-4">
           <legend className="px-1 font-headline text-lg font-bold">Cómo paga el cliente</legend>
@@ -440,7 +452,7 @@ export function PuntoDeVenta() {
 
           <div className="flex flex-col gap-2">
             <p className="text-[12px] font-semibold text-on-surface-variant">
-              Cliente {modalidad === 'deposit' ? '(obligatorio con anticipo)' : '(opcional)'}. El teléfono permite cobrar el saldo con notificación.
+              Cliente {modalidad === 'deposit' || entrega.modo !== 'ahora' ? '(obligatorio)' : '(opcional)'}. El teléfono permite cobrar el saldo con notificación.
             </p>
             <div>
               <label htmlFor={ids.nombre} className={ROTULO}>Nombre</label>
@@ -479,6 +491,11 @@ export function PuntoDeVenta() {
             {registrada.cobroId !== null && (
               <button type="button" onClick={() => setMostrarCobro(true)} className={`${BTN} bg-primary text-on-primary`}>
                 <Icon name="qr_code_2" className="text-[18px]" /> Ver pantalla de cobro
+              </button>
+            )}
+            {onVerPedido && (
+              <button type="button" onClick={() => onVerPedido(registrada.folio)} className={`${BTN} bg-surface-container-lowest text-primary ring-1 ring-primary`}>
+                <Icon name="menu_book" className="text-[18px]" /> Ver pedido en Pedidos
               </button>
             )}
             <button type="button" onClick={nuevaVenta} className={`${BTN} bg-tertiary text-on-tertiary`}>

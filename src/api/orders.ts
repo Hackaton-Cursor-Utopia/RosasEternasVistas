@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, ApiError } from './client'
 import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
 import { formatMxn } from '../lib/format'
@@ -39,17 +39,47 @@ export interface ResultadoEstadoPedido {
   cobroSaldo: CobroSaldoAuto | null
 }
 
+/** Código que la demostración acepta como "el código del cliente". */
+export const CODIGO_ENTREGA_DEMO = '1234'
+
+export interface OpcionesEstado {
+  /** Los 4 dígitos que tiene el cliente (pedidos de la tienda al marcar entregado). */
+  codigoEntrega?: string
+  /** Sin código: por qué se entrega igual (5 a 300 caracteres). */
+  sinCodigoMotivo?: string
+}
+
+function errorDemo(mensaje: string, status: number, code: string): ApiError {
+  return new ApiError(mensaje, status, { code })
+}
+
 export async function updateEstadoPedido(
   folio: string,
   nuevoEstado: EstadoOperativo,
+  opciones: OpcionesEstado = {},
 ): Promise<ResultadoEstadoPedido> {
   if (USE_MOCKS) {
     const antes = obtenerPedidosLocales().find((p) => p.folio === folio)
+    if (!antes) throw new Error('Pedido no encontrado.')
+    // Mismas reglas que el servidor.
+    if (antes.estado === 'entregado') throw errorDemo('El pedido ya fue entregado y no se puede cambiar.', 409, 'INVALID_TRANSITION')
+    if (nuevoEstado === 'envio' && antes.entrega === 'recoger') {
+      throw errorDemo('Un pedido para recoger en el local no puede ir en ruta.', 400, 'INVALID_TRANSITION')
+    }
+    if (nuevoEstado === 'entregado' && antes.requiereCodigoEntrega) {
+      const motivo = opciones.sinCodigoMotivo?.trim() ?? ''
+      if (opciones.codigoEntrega) {
+        if (opciones.codigoEntrega !== CODIGO_ENTREGA_DEMO) {
+          throw errorDemo('El código no es correcto. Pídeselo de nuevo al cliente.', 400, 'DELIVERY_CODE_INVALID')
+        }
+      } else if (motivo.length < 5 || motivo.length > 300) {
+        throw errorDemo('Pide el código al cliente o escribe el motivo (5 a 300 caracteres).', 400, 'DELIVERY_CODE_REQUIRED')
+      }
+    }
     const local = cambiarEstadoPedido(folio, nuevoEstado)
     if (!local) throw new Error('Pedido no encontrado.')
     const cobra =
       nuevoEstado === 'entregado' &&
-      antes &&
       !antes.tipoVenta &&
       antes.saldoRestante > 0 &&
       (antes.montoPagado ?? antes.pagadoHoy) > 0
@@ -64,9 +94,12 @@ export async function updateEstadoPedido(
         : null,
     }
   }
+  const cuerpo: Record<string, string> = { estado: nuevoEstado }
+  if (opciones.codigoEntrega) cuerpo.codigoEntrega = opciones.codigoEntrega
+  else if (opciones.sinCodigoMotivo) cuerpo.sinCodigoMotivo = opciones.sinCodigoMotivo.trim()
   const res = await api.patch<{ ok: boolean; pedido: PedidoGuardado; cobroSaldo?: CobroSaldoAuto | null }>(
     `/pedidos/${encodeURIComponent(folio)}/estado`,
-    { estado: nuevoEstado },
+    cuerpo,
   )
   window.dispatchEvent(new Event('pedidos-updated'))
   return { pedido: res.pedido, cobroSaldo: res.cobroSaldo ?? null }

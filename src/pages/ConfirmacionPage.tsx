@@ -7,6 +7,7 @@ import { generarTextoTicket } from '../lib/ordersStorage'
 import { buscarMiPedido, comoTicket, guardarMiPedido, type PedidoDispositivo } from '../lib/misPedidos'
 import { usePedidoTienda } from '../hooks/usePedidoTienda'
 import { TicketModal } from '../components/orders/TicketModal'
+import { EntregaPedido } from '../components/entrega/EntregaPedido'
 import { CobroTienda } from '../components/orders/CobroTienda'
 import { waUrl } from '../lib/whatsapp'
 
@@ -275,6 +276,8 @@ export function ConfirmacionPage() {
             </span>
           </div>
         </div>
+
+        <EntregaPedido pedido={pedido} />
 
         {/* Tarjeta Resumen */}
         <div className="rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 space-y-3">

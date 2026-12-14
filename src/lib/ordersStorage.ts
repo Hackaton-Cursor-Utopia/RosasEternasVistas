@@ -2,10 +2,38 @@ import type { MetodoEntrega, ModalidadPago } from '../types/models'
 import { formatMxn, formatMxnExact, ZONA_MX } from './format'
 import { PEDIDOS_MOCK } from '../mocks/sales.mock'
 
-// v2: la demostración ahora trae pedidos de ejemplo.
-const STORAGE_KEY = 'de-pedidos-dispositivo-v2'
+// v3: los pedidos de ejemplo traen entrega, horario y renglones.
+const STORAGE_KEY = 'de-pedidos-dispositivo-v3'
 
 export type EstadoPago = 'pendiente' | 'verificando' | 'pagado' | 'rechazado'
+
+/** Un renglón del pedido (null = el servidor no lo sabe). */
+export interface LineaPedido {
+  nombre: string
+  cantidad: number
+  piezas: number | null
+  precioUnitario: number | null
+  total: number | null
+  personalizado: boolean
+  colorRosas: string | null
+  colorRosas2: string | null
+  colorPapel: string | null
+  colorPapel2: string | null
+  colorMono: string | null
+  extras: string[]
+  imagenUrl: string | null
+}
+
+export interface DireccionDetalle {
+  calle: string | null
+  interior: string | null
+  colonia: string | null
+  alcaldia: string | null
+  cp: string | null
+  referencias: string | null
+  recibe: string | null
+  telRecibe: string | null
+}
 
 export interface PedidoGuardado {
   id: string
@@ -42,6 +70,94 @@ export interface PedidoGuardado {
   dedicatoriaDe?: string
   dedicatoriaMensaje?: string
   activo?: boolean
+  /** Del servidor: de dónde vino el pedido. */
+  canal?: 'tienda' | 'mostrador' | 'express'
+  /** Inicio ISO del horario de entrega o recolección elegido. */
+  entregaProgramada?: string | null
+  /** Pedido de la tienda: para entregarlo hace falta el código del cliente (o un motivo). */
+  requiereCodigoEntrega?: boolean
+  direccionDetalle?: DireccionDetalle | null
+  lineas?: LineaPedido[]
+}
+
+/** Inicio ISO (hora de CDMX) de un horario dentro de `dias` días, p. ej. 10 → 10:00. */
+function horarioEnDias(dias: number, hora: number): string {
+  const d = new Date(Date.now() + dias * 86_400_000)
+  const fecha = d.toLocaleDateString('en-CA', { timeZone: ZONA_MX })
+  return `${fecha}T${String(hora).padStart(2, '0')}:00:00-06:00`
+}
+
+const LINEA_BASE: LineaPedido = {
+  nombre: '',
+  cantidad: 1,
+  piezas: null,
+  precioUnitario: null,
+  total: null,
+  personalizado: false,
+  colorRosas: null,
+  colorRosas2: null,
+  colorPapel: null,
+  colorPapel2: null,
+  colorMono: null,
+  extras: [],
+  imagenUrl: null,
+}
+
+/** Datos extra de los pedidos de ejemplo, para ver entrega, horario y renglones en la demostración. */
+function detalleDemo(id: string): Partial<PedidoGuardado> {
+  switch (id) {
+    case '9002':
+      return {
+        canal: 'mostrador',
+        entregaProgramada: horarioEnDias(1, 13),
+        direccionDetalle: null,
+        lineas: [
+          { ...LINEA_BASE, nombre: 'Ramo Noche y Pasión', piezas: 12, precioUnitario: 383, total: 383, colorRosas: 'Rojo pasión', colorPapel: 'Negro' },
+        ],
+      }
+    case '9003':
+      return {
+        canal: 'express',
+        lineas: [{ ...LINEA_BASE, nombre: 'Ramo por encargo (venta express)', precioUnitario: 450, total: 450 }],
+      }
+    case '9006':
+      return {
+        canal: 'tienda',
+        requiereCodigoEntrega: true,
+        entregaProgramada: horarioEnDias(2, 16),
+        direccionDetalle: {
+          calle: 'Av. Universidad 1200',
+          interior: '4',
+          colonia: 'Del Valle',
+          alcaldia: 'Benito Juárez',
+          cp: '03100',
+          referencias: 'Portón negro, tocar el timbre 4.',
+          recibe: 'Carlos Hernández',
+          telRecibe: '5543218765',
+        },
+        dedicatoriaPara: 'Ana',
+        dedicatoriaDe: 'Carlos',
+        dedicatoriaMensaje: 'Feliz aniversario, te quiero siempre.',
+        lineas: [
+          {
+            ...LINEA_BASE,
+            nombre: 'Ramo Personalizado 24 Rosas',
+            piezas: 24,
+            precioUnitario: 464,
+            total: 464,
+            personalizado: true,
+            colorRosas: 'Azul océano',
+            colorRosas2: 'Blanco',
+            colorPapel: 'Azul marino',
+            colorPapel2: 'Crema',
+            colorMono: 'Plata',
+            extras: ['Listón de seda', 'Mariposas'],
+          },
+        ],
+      }
+    default:
+      return {}
+  }
 }
 
 // Convertir pedidos mock iniciales a PedidoGuardado si está vacío
@@ -70,9 +186,10 @@ function getInitialOrders(): PedidoGuardado[] {
       estado,
       referencia: `HBE-${m.folio.replace(/\D/g, '')}`,
       estadoPago: m.saldoPendiente === 0 ? 'pagado' : 'pendiente',
-      tipoVenta: 'encargo',
+      tipoVenta: m.id === '9006' ? undefined : 'encargo', // 9006 simula un pedido de la tienda
       notaInterna: m.nota,
       activo: true,
+      ...detalleDemo(m.id),
     }
   })
 }
