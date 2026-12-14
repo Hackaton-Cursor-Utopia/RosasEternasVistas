@@ -12,12 +12,12 @@ import { Icon } from '../components/ui/Icon'
 
 /*
  * Cada pantalla vive en un solo modo:
- *  - Vender: lo que Miguel usa con la clienta enfrente o por WhatsApp (vender, encargar, seguir pedidos, cobrar saldos).
- *  - Administrar: lo que mira y ajusta con calma (resumen, historial, clientes, inventario, catálogos, QR impresos).
+ *  - Vender: lo que Miguel usa con la clienta enfrente o por WhatsApp (vender, encargar, seguir pedidos, cobrar saldos, QR impresos).
+ *  - Administrar: lo que mira y ajusta con calma (resumen, historial, clientes, inventario, catálogos).
  */
 type ModoPanel = 'vender' | 'administrar'
-type SubTabAdmin = 'resumen' | 'historial' | 'clientes' | 'inventario' | 'catalogos' | 'qr'
-type SubTabVendedor = 'nueva' | 'encargo' | 'pedidos' | 'cobrar'
+type SubTabAdmin = 'resumen' | 'historial' | 'clientes' | 'inventario' | 'catalogos'
+type SubTabVendedor = 'nueva' | 'encargo' | 'pedidos' | 'cobrar' | 'qr'
 
 function Chip({ activo, onClick, icono, texto }: { activo: boolean; onClick: () => void; icono: string; texto: string }) {
   return (
@@ -88,6 +88,7 @@ export function PanelPage() {
             <Chip activo={tabVendedor === 'encargo'} onClick={() => setTabVendedor('encargo')} icono="flash_on" texto="Encargos" />
             <Chip activo={tabVendedor === 'pedidos'} onClick={() => irAPedidos(false)} icono="menu_book" texto="Pedidos" />
             <Chip activo={tabVendedor === 'cobrar'} onClick={() => setTabVendedor('cobrar')} icono="payments" texto="Cobrar saldos" />
+            <Chip activo={tabVendedor === 'qr'} onClick={() => setTabVendedor('qr')} icono="qr_code_2" texto="QR imprimible" />
           </nav>
         ) : (
           <nav aria-label="Pantallas de Administrar" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
@@ -96,7 +97,6 @@ export function PanelPage() {
             <Chip activo={tabAdmin === 'clientes'} onClick={() => setTabAdmin('clientes')} icono="group" texto="Clientes" />
             <Chip activo={tabAdmin === 'inventario'} onClick={() => setTabAdmin('inventario')} icono="inventory_2" texto="Inventario" />
             <Chip activo={tabAdmin === 'catalogos'} onClick={() => setTabAdmin('catalogos')} icono="palette" texto="Catálogos" />
-            <Chip activo={tabAdmin === 'qr'} onClick={() => setTabAdmin('qr')} icono="qr_code_2" texto="QR imprimible" />
           </nav>
         )}
 
@@ -108,6 +108,8 @@ export function PanelPage() {
             <VendedorExpress />
           ) : tabVendedor === 'cobrar' ? (
             <ClientesSaldos soloPendientes />
+          ) : tabVendedor === 'qr' ? (
+            <QrImprimibles />
           ) : (
             <LibroPedidos key={pedidosEnRevision ? 'revision' : 'todos'} filtroInicial={pedidosEnRevision ? 'revision' : 'todos'} />
           )
@@ -123,10 +125,8 @@ export function PanelPage() {
           <ClientesSaldos />
         ) : tabAdmin === 'inventario' ? (
           <AgregarProductoForm />
-        ) : tabAdmin === 'catalogos' ? (
-          <CatalogoDescriptivoManager />
         ) : (
-          <QrImprimibles />
+          <CatalogoDescriptivoManager />
         )}
       </main>
 

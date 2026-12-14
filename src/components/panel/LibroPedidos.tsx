@@ -39,6 +39,8 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
   const [copiadoFolio, setCopiadoFolio] = useState(false)
   const [cobro, setCobro] = useState<{ ventaId: number; cobroId: number } | null>(null)
   const [procesandoPago, setProcesandoPago] = useState(false)
+  // Pago por otro medio: primero se elige cómo pagaron y luego se confirma.
+  const [otroMedio, setOtroMedio] = useState<'efectivo' | 'transferencia' | null>(null)
   const enCurso = useRef(false)
 
   // El libro se lee del servidor; si falla se dice, sin sustituirlo por datos locales.
@@ -81,6 +83,7 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
 
   const abrirDetalle = (pedido: PedidoGuardado | null) => {
     setErrorDetalle(null)
+    setOtroMedio(null)
     setPedidoDetalle(pedido)
   }
 
@@ -116,15 +119,11 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
   }
 
   // Pago recibido por fuera de CoDi: el vendedor lo declara y queda como manual.
-  const handlePagoManual = (metodo: 'efectivo' | 'transferencia', marcarComoEntregado = false) => {
+  const handlePagoManual = (metodo: 'efectivo' | 'transferencia') => {
     if (!pedidoDetalle) return
-    const pregunta = `¿Ya recibiste ${formatMxnExact(pedidoDetalle.saldoRestante)} en ${metodo} del pedido ${pedidoDetalle.folio}? Se registrará como pago manual (no CoDi).`
-    if (!window.confirm(pregunta)) return
     void ejecutar(async () => {
-      let actualizado = await liquidarSaldoPedidoApi(pedidoDetalle.folio, metodo)
-      if (marcarComoEntregado) {
-        actualizado = await updateEstadoPedido(pedidoDetalle.folio, 'entregado')
-      }
+      const actualizado = await liquidarSaldoPedidoApi(pedidoDetalle.folio, metodo)
+      setOtroMedio(null)
       setPedidoDetalle(actualizado)
       await recargarPedidos()
     }, 'No se pudo registrar el pago.')
@@ -474,52 +473,79 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleCobrarConQr}
-                    disabled={procesandoPago}
-                    className="flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-[13px] font-bold text-on-primary shadow-md hover:bg-primary/95 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
-                  >
-                    <Icon name={procesandoPago ? 'sync' : 'qr_code'} className={`text-[19px] ${procesandoPago ? 'animate-spin' : ''}`} />
-                    <span>
-                      Cobrar con QR ({formatMxnExact(pedidoDetalle.montoPorPagar ?? pedidoDetalle.saldoRestante)})
-                    </span>
-                  </button>
-
-                  <div className="w-full border-t border-primary/10 pt-3">
-                    <p className="mb-2 text-[11px] text-on-surface-variant">
-                      ¿Te pagaron por fuera de CoDi? Regístralo como pago manual:
-                    </p>
-                    <div className="flex flex-col sm:flex-row gap-2 w-full">
+                  {otroMedio === null ? (
+                    <div className="flex w-full flex-col gap-2 sm:flex-row">
                       <button
                         type="button"
-                        onClick={() => handlePagoManual('efectivo')}
+                        onClick={handleCobrarConQr}
                         disabled={procesandoPago}
-                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-surface-container-high px-4 py-2.5 text-[12px] font-bold text-on-surface hover:bg-surface-variant active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+                        className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-[13px] font-bold text-on-primary shadow-md hover:bg-primary/95 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
                       >
-                        <Icon name="payments" className="text-[17px]" />
-                        <span>Recibí efectivo</span>
+                        <Icon name={procesandoPago ? 'sync' : 'qr_code'} className={`text-[19px] ${procesandoPago ? 'animate-spin' : ''}`} />
+                        <span>Cobrar con CoDi</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handlePagoManual('transferencia')}
+                        onClick={() => setOtroMedio('efectivo')}
                         disabled={procesandoPago}
-                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-surface-container-high px-4 py-2.5 text-[12px] font-bold text-on-surface hover:bg-surface-variant active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+                        className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-surface-container-high px-5 py-3 text-[13px] font-bold text-on-surface hover:bg-surface-variant active:scale-95 transition-all cursor-pointer disabled:opacity-60"
                       >
-                        <Icon name="account_balance" className="text-[17px]" />
-                        <span>Recibí transferencia</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handlePagoManual('efectivo', true)}
-                        disabled={procesandoPago}
-                        className="flex-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-[12px] font-bold text-white shadow-sm hover:bg-emerald-800 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
-                      >
-                        <Icon name="task_alt" className="text-[17px]" />
-                        <span>Efectivo y entregado</span>
+                        <Icon name="payments" className="text-[19px]" />
+                        <span>Me pagó por otro medio</span>
                       </button>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="flex w-full flex-col gap-3 rounded-xl bg-surface-container-low p-3 text-left">
+                      <p className="text-[12px] font-bold text-on-surface">
+                        ¿Cómo te pagó {formatMxnExact(pedidoDetalle.saldoRestante)}?
+                      </p>
+                      <div role="radiogroup" aria-label="Medio de pago" className="flex gap-2">
+                        {(
+                          [
+                            ['efectivo', 'Efectivo'],
+                            ['transferencia', 'Transferencia'],
+                          ] as const
+                        ).map(([valor, texto]) => (
+                          <button
+                            key={valor}
+                            type="button"
+                            role="radio"
+                            aria-checked={otroMedio === valor}
+                            onClick={() => setOtroMedio(valor)}
+                            className={`flex min-h-11 flex-1 items-center justify-center rounded-lg px-3 text-[12px] font-bold transition-all cursor-pointer ${
+                              otroMedio === valor
+                                ? 'bg-secondary-container/40 text-primary ring-2 ring-primary'
+                                : 'bg-surface-container-lowest text-on-surface-variant ring-1 ring-surface-variant'
+                            }`}
+                          >
+                            {texto}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-on-surface-variant">
+                        Se registra como pago manual (no CoDi) y el pedido queda pagado.
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOtroMedio(null)}
+                          disabled={procesandoPago}
+                          className="min-h-11 rounded-lg px-4 text-[12px] font-bold text-on-surface-variant hover:bg-surface-container cursor-pointer disabled:opacity-60"
+                        >
+                          Volver
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePagoManual(otroMedio)}
+                          disabled={procesandoPago}
+                          className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[12px] font-bold text-on-primary hover:bg-primary/95 cursor-pointer disabled:opacity-60"
+                        >
+                          <Icon name={procesandoPago ? 'sync' : 'check'} className={`text-[17px] ${procesandoPago ? 'animate-spin' : ''}`} />
+                          Registrar pago
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 /* ESTADO 100% LIQUIDADO */

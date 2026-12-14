@@ -18,7 +18,10 @@ export type EstadoOperativo = 'taller' | 'listo' | 'envio' | 'entregado'
 
 export async function fetchPedidos(): Promise<PedidoGuardado[]> {
   if (USE_MOCKS) {
-    return obtenerPedidosLocales()
+    // Igual que el servidor: un pedido de la tienda aparece hasta que tiene algún pago.
+    return obtenerPedidosLocales().filter(
+      (p) => p.tipoVenta || (p.montoPagado ?? p.pagadoHoy) > 0 || p.estadoPago === 'verificando',
+    )
   }
   return api.get<PedidoGuardado[]>('/pedidos')
 }
