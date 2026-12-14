@@ -2,19 +2,16 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BottomNav } from './BottomNav'
 import { StoreHeader } from './StoreHeader'
-import { WhatsAppFab } from './WhatsAppFab'
 
 type AppShellProps = {
   children: ReactNode
   kicker?: string
-  showFab?: boolean
   paddedTop?: string
 }
 
 export function AppShell({
   children,
   kicker,
-  showFab = true,
   paddedTop = 'pt-[calc(4rem+env(safe-area-inset-top,0px))] md:pt-[calc(5rem+env(safe-area-inset-top,0px))]',
 }: AppShellProps) {
   return (
@@ -30,7 +27,6 @@ export function AppShell({
           </Link>
         </footer>
       </main>
-      {showFab ? <WhatsAppFab /> : null}
       <BottomNav />
     </div>
   )

@@ -46,7 +46,7 @@ export function CartPage() {
   const puedePagar = Boolean(cotizacion) && noDisponibles.size === 0 && enLinea && cobrables.length > 0
 
   return (
-    <AppShell kicker="Mi carrito" showFab={false}>
+    <AppShell kicker="Mi carrito">
       <div className="flex w-full flex-col gap-5">
         <div className="flex items-end justify-between gap-3">
           <h1 className="font-headline text-2xl font-semibold text-primary md:text-3xl">Mi carrito</h1>

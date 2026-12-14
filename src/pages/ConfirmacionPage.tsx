@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { ATELIER } from '../lib/atelier'
@@ -8,6 +8,7 @@ import { buscarMiPedido, comoTicket, guardarMiPedido, type PedidoDispositivo } f
 import { usePedidoTienda } from '../hooks/usePedidoTienda'
 import { TicketModal } from '../components/orders/TicketModal'
 import { CobroTienda } from '../components/orders/CobroTienda'
+import { waUrl } from '../lib/whatsapp'
 
 const ESTADOS_TALLER: Record<string, string> = {
   Pendiente: 'Registrado',
@@ -29,6 +30,14 @@ export function ConfirmacionPage() {
 
   const [copiadoFolio, setCopiadoFolio] = useState(false)
   const [mostrarTicketModal, setMostrarTicketModal] = useState(false)
+
+  // Cuando llega el pago la página cambia de "paga" a "pedido creado": se vuelve arriba para verlo.
+  const yaPagado = Boolean(pedido && Number(pedido.amount_paid) > 0)
+  const pagoAnterior = useRef(yaPagado)
+  useEffect(() => {
+    if (yaPagado && !pagoAnterior.current) window.scrollTo({ top: 0, behavior: 'smooth' })
+    pagoAnterior.current = yaPagado
+  }, [yaPagado])
 
   const handleCopiarFolio = () => {
     navigator.clipboard.writeText(folio)
@@ -86,6 +95,8 @@ export function ConfirmacionPage() {
   const enRevision = !cancelado && pedido.payment_status === 'revisar'
   const pagado = !cancelado && !enRevision && pedido.status === 'paid'
   const abonado = Number(pedido.amount_paid) > 0
+  // Sin ningún pago el pedido todavía no existe para el atelier: solo se muestra el cobro.
+  const esperandoPago = !cancelado && !enRevision && !pagado && !abonado
 
   const marcaDeTiempo = () =>
     new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: ZONA_MX })
@@ -111,21 +122,103 @@ export function ConfirmacionPage() {
     anotarRecibo({ reciboAbiertoCorreo: marcaDeTiempo() })
   }
 
+  const cabecera = (
+    <header className="border-b border-surface-variant/40 bg-surface/90 pt-safe backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4">
+        <Link to="/tienda" className="flex items-center gap-2">
+          <img src={ATELIER.logoUrl} alt="Dulce Eternidad" className="h-7 w-auto object-contain" />
+          <span className="font-headline text-lg font-bold text-primary">Dulce Eternidad</span>
+        </Link>
+        <span className="flex items-center gap-1 text-[11px] font-bold text-tertiary">
+          <Icon name="verified" className="text-[16px]" filled />
+          Atelier CDMX
+        </span>
+      </div>
+    </header>
+  )
+
+  if (esperandoPago) {
+    return (
+      <div className="min-h-dvh flex flex-col bg-surface text-on-surface antialiased">
+        {cabecera}
+        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-2 py-6 min-[360px]:px-4">
+          <div className="flex flex-col items-center text-center">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-primary">Último paso</span>
+            <h1 className="font-headline text-2xl md:text-3xl font-bold text-on-surface mt-0.5">Paga para confirmar tu pedido</h1>
+            <p className="mt-1 max-w-sm text-[13px] text-on-surface-variant">
+              Tu pedido queda confirmado en cuanto tu banco avise del pago. Esta página se actualiza sola.
+            </p>
+          </div>
+
+          {/* CAJA DE PAGO CODI */}
+          <div className="rounded-3xl border border-primary/20 bg-surface-container-lowest p-3 shadow-md space-y-3 min-[360px]:p-5">
+            {error && (
+              <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
+                {error} Reintentando...
+              </p>
+            )}
+            <CobroTienda token={token!} pedido={pedido} telefono={local?.clienteTelefono} refrescar={refrescar} />
+          </div>
+
+          {/* Lo que se va a pagar */}
+          <div className="rounded-2xl bg-surface-container-low p-4 ring-1 ring-surface-variant/50 text-[12px] space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Lo que estás pagando</p>
+            {pedido.items.map((item, i) => (
+              <div key={`${item.name}-${i}`} className="flex justify-between gap-3">
+                <span className="text-on-surface-variant">
+                  {item.name}
+                  {item.qty > 1 ? ` x${item.qty}` : ''}
+                  {item.extras.length > 0 ? ` (+ ${item.extras.join(', ')})` : ''}
+                </span>
+                <span className="shrink-0 font-semibold text-on-surface">{formatMxn(item.unit_price)}</span>
+              </div>
+            ))}
+            {local && (
+              <div className="flex justify-between gap-3">
+                <span className="text-on-surface-variant">Entrega</span>
+                <span className="text-right font-semibold text-on-surface">
+                  {local.entrega === 'envio' ? 'A domicilio' : local.sucursalNombre}
+                </span>
+              </div>
+            )}
+            {Number(pedido.shipping_cost) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-on-surface-variant">Envío</span>
+                <span className="font-semibold text-on-surface">{formatMxn(pedido.shipping_cost)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-surface-variant/40 pt-1.5 text-[13px]">
+              <span className="font-bold text-on-surface">Total</span>
+              <span className="font-headline font-bold text-primary">{formatMxn(pedido.total)} MXN</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-center gap-1 text-center text-[11px] text-on-surface-variant">
+            <span>
+              Referencia: <span className="font-mono font-bold text-on-surface">{pedido.folio}</span>
+            </span>
+            <a
+              href={waUrl(`Hola Dulce Eternidad, tengo un problema para pagar mi pedido ${pedido.folio}.`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary underline underline-offset-2"
+            >
+              ¿Problemas para pagar? Escríbenos por WhatsApp
+            </a>
+            <Link to="/tienda" className="mt-2 py-2 font-semibold hover:text-primary">
+              Volver a la tienda
+            </Link>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  const debeSaldo = !cancelado && !enRevision && Number(pedido.balance) > 0
+
   return (
     <div className="min-h-dvh flex flex-col bg-surface text-on-surface antialiased">
-      {/* Cabecera limpia */}
-      <header className="border-b border-surface-variant/40 bg-surface/90 pt-safe backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4">
-          <Link to="/tienda" className="flex items-center gap-2">
-            <img src={ATELIER.logoUrl} alt="Dulce Eternidad" className="h-7 w-auto object-contain" />
-            <span className="font-headline text-lg font-bold text-primary">Dulce Eternidad</span>
-          </Link>
-          <span className="flex items-center gap-1 text-[11px] font-bold text-tertiary">
-            <Icon name="verified" className="text-[16px]" filled />
-            Atelier CDMX
-          </span>
-        </div>
-      </header>
+      {cabecera}
 
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-2 py-8 min-[360px]:px-4">
         {/* Éxito y Folio */}
@@ -137,18 +230,14 @@ export function ConfirmacionPage() {
             />
           </div>
           <span className="mt-3 text-[11px] font-bold text-tertiary uppercase tracking-wider">
-            {pagado ? 'Pago confirmado' : enRevision ? 'Pago en revisión' : 'Pedido registrado'}
+            {pagado ? 'Pago recibido' : enRevision ? 'Pago en revisión' : cancelado ? 'Pedido cancelado' : 'Anticipo recibido'}
           </span>
           <h1 className="font-headline text-3xl font-bold text-on-surface mt-0.5">
             {cancelado
               ? 'Pedido cancelado'
               : enRevision
                 ? 'Estamos revisando tu pago'
-                : !pagado
-                  ? '¡Pedido creado!'
-                  : local
-                    ? `¡Gracias, ${local.clienteNombre.split(' ')[0]}!`
-                    : '¡Gracias!'}
+                : '¡Pedido creado!'}
           </h1>
           <p className="text-[13px] text-on-surface-variant mt-1">
             {cancelado
@@ -156,10 +245,8 @@ export function ConfirmacionPage() {
               : enRevision
                 ? 'No vuelvas a pagar: el atelier está comprobando el aviso de tu banco.'
                 : pagado
-                  ? 'Recibimos tu pago. El atelier continúa con tu encargo.'
-                  : abonado
-                    ? 'Recibimos un abono. Falta cubrir el saldo pendiente.'
-                    : 'Completa el pago CoDi para confirmar tu encargo.'}
+                  ? `${local ? `Gracias, ${local.clienteNombre.split(' ')[0]}. ` : ''}Recibimos tu pago y empezamos a preparar tu ramo.`
+                  : 'Recibimos tu anticipo. Falta cubrir el saldo pendiente.'}
           </p>
 
           {/* Folio Enorme */}
@@ -181,7 +268,7 @@ export function ConfirmacionPage() {
             <span>{ticket.fecha}</span>
             <span>•</span>
             <span className="rounded-full bg-secondary-container/40 px-2 py-0.5 text-[10px] font-bold text-primary uppercase">
-              {ESTADOS_TALLER[pedido.order_status] ?? pedido.order_status}
+              {pagado && pedido.order_status === 'Pendiente' ? 'Confirmado' : (ESTADOS_TALLER[pedido.order_status] ?? pedido.order_status)}
             </span>
           </div>
         </div>
@@ -229,7 +316,8 @@ export function ConfirmacionPage() {
           </div>
         </div>
 
-        {/* CAJA DE PAGO CODI */}
+        {/* CAJA DE PAGO CODI: solo si queda saldo después de un anticipo */}
+        {debeSaldo && (
         <div className="rounded-2xl border border-primary/20 bg-surface-container-low p-2 shadow-sm space-y-3 min-[360px]:p-4">
           {error && (
             <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
@@ -248,8 +336,10 @@ export function ConfirmacionPage() {
             </p>
           )}
         </div>
+        )}
 
-        {/* SECCIÓN DE ENTREGA DE RECIBO / COMPROBANTE AL CLIENTE */}
+        {/* SECCIÓN DE ENTREGA DE RECIBO / COMPROBANTE AL CLIENTE: solo con un pago recibido */}
+        {(pagado || abonado) && !cancelado && (
         <div className="rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -338,10 +428,12 @@ export function ConfirmacionPage() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Acciones de Navegación Finales */}
         <div className="flex flex-col gap-2">
           {/* Rastrear mi pedido */}
+          {!cancelado && (
           <Link
             to={`/pedidos?token=${encodeURIComponent(token!)}`}
             className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-surface-container-high px-4 py-2.5 text-[12px] font-bold text-on-surface hover:bg-surface-variant transition-all"
@@ -349,6 +441,7 @@ export function ConfirmacionPage() {
             <Icon name="local_shipping" className="text-[16px] text-tertiary" />
             Rastrear progreso de mi ramo en taller
           </Link>
+          )}
 
           {/* Volver a la tienda */}
           <Link

@@ -28,7 +28,7 @@ const TITULOS: Array<[string, string]> = [
   ['/pedidos', 'Mi pedido'],
   ['/privacidad', 'Aviso de privacidad'],
   ['/checkout', 'Finalizar pedido'],
-  ['/confirmacion', 'Pedido confirmado'],
+  ['/confirmacion', 'Tu pedido'],
 ]
 
 /** Cada pantalla tiene su propio título: sin recargar, el lector de pantalla y las pestañas lo notan. */

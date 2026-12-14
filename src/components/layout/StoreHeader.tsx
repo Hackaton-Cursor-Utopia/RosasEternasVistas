@@ -112,6 +112,17 @@ export function StoreHeader({ kicker }: StoreHeaderProps) {
             )}
           </Link>
 
+          {/* Móvil y tableta: WhatsApp como icono (sustituye a la burbuja flotante) */}
+          <a
+            href={waUrl('Hola Dulce Eternidad, tengo una duda antes de hacer mi pedido.')}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="¿Dudas? Escríbenos por WhatsApp"
+            className="xl:hidden flex h-10 w-10 items-center justify-center rounded-full bg-tertiary/10 text-tertiary hover:bg-tertiary hover:text-on-tertiary active:scale-95 transition-all"
+          >
+            <Icon name="chat" className="text-[20px]" />
+          </a>
+
           {/* Escritorio: Botón discreto de WhatsApp */}
           <a
             href={waUrl('Hola Dulce Eternidad, tengo una duda antes de hacer mi pedido.')}

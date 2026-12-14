@@ -246,7 +246,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
 
   if (!catalogos) {
     return (
-      <AppShell kicker="Taller 3D" showFab={false}>
+      <AppShell kicker="Taller 3D">
         <div className="mx-auto w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-sm ring-1 ring-surface-variant/60">
           {errorCatalogos ? (
             <ErrorBloque mensaje={`No pudimos cargar las opciones del Taller. ${errorCatalogos}`} onReintentar={recargar} />
@@ -259,7 +259,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
   }
 
   return (
-    <AppShell kicker="Taller 3D" showFab={false}>
+    <AppShell kicker="Taller 3D">
       <div className="flex flex-col gap-4 pb-10 md:gap-6">
         {/* Encabezado */}
         <div className="flex flex-col gap-1">
