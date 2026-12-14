@@ -21,9 +21,6 @@ import type { MetodoEntrega, ModalidadPago, Producto } from '../types/models'
 
 type LineaCompra = { key: string; product: Producto; qty: number }
 
-/** Canal por el que el atelier se comunica con quien compra. */
-type CanalContacto = 'whatsapp' | 'messenger'
-
 export function CheckoutPage() {
   const { product } = useCheckout()
   const { lineas: carrito } = useCart()
@@ -87,10 +84,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const [telefono, setTelefono] = useState('')
   const [correo, setCorreo] = useState('')
   const [aceptaWhatsApp, setAceptaWhatsApp] = useState(false)
-  const [canal, setCanal] = useState<CanalContacto>('whatsapp')
-  const [messenger, setMessenger] = useState('')
   const [notasCliente, setNotasCliente] = useState('')
-  const [tocadoMessenger, setTocadoMessenger] = useState(false)
   // Aviso de privacidad: nunca viene marcada; vale mientras dure este checkout.
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false)
   const [faltaPrivacidad, setFaltaPrivacidad] = useState(false)
@@ -156,13 +150,28 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const paso1Completado = Boolean(nombre.trim() && telefono.length >= 10)
   const paso2Completado =
     entrega === 'recoger' || Boolean(calleNumero.trim() && colonia.trim() && postalValido)
+  // Orden: datos, pago y al final entrega. Un paso solo cuenta como hecho si los anteriores lo están
+  // (así "Entrega" no aparece palomeada antes de llenar los datos). El pago ya trae un método elegido.
   const pasos = [
     { id: 'ck-sec-datos', texto: 'Datos', completo: paso1Completado },
-    { id: 'ck-sec-entrega', texto: 'Entrega', completo: paso2Completado },
-    { id: 'ck-sec-pago', texto: 'Pago', completo: false },
+    { id: 'ck-sec-pago', texto: 'Pago', completo: paso1Completado },
+    { id: 'ck-sec-entrega', texto: 'Entrega', completo: paso1Completado && paso2Completado },
   ]
-  // El paso actual es el primero que falta.
-  const pasoActual = !paso1Completado ? 0 : !paso2Completado ? 1 : 2
+  // El paso actual es el primero que falta; con todo listo, el último.
+  const primeroPendiente = pasos.findIndex((paso) => !paso.completo)
+  const pasoActual = primeroPendiente === -1 ? pasos.length - 1 : primeroPendiente
+
+  // Lo que falta para poder pagar, en el orden del formulario.
+  const faltantes = [
+    !nombre.trim() && 'tu nombre',
+    telefono.length < 10 && 'tu celular',
+    entrega === 'envio' && !calleNumero.trim() && 'calle y número',
+    entrega === 'envio' && !colonia.trim() && 'colonia',
+    entrega === 'envio' && !postalValido && 'código postal',
+    !aceptaPrivacidad && 'aceptar el aviso de privacidad',
+  ].filter((f): f is string => Boolean(f))
+  const listoParaPagar = faltantes.length === 0
+  const puedePagar = listoParaPagar && !creando && Boolean(cotizacion) && !pushEnEspera && enLinea
   const textoBoton = creando
     ? 'Creando tu cobro...'
     : !enLinea
@@ -178,12 +187,11 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   }
 
   /**
-   * El contrato no tiene campo para Messenger, las notas del cliente ni el bicolor: viajan en `notes`
+   * El contrato no tiene campo para las notas del cliente ni el bicolor: viajan en `notes`
    * (máx. 500). Primero lo que escribió la persona, después el detalle de los ramos del Taller.
    */
   const armarNotas = () => {
     const partes = [
-      canal === 'messenger' ? `Contacto: Messenger ${messenger.trim()}` : '',
       notasCliente.trim() ? `Notas: ${notasCliente.trim()}` : '',
     ].filter(Boolean)
     for (const l of lineas) {
@@ -199,7 +207,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
     setTocadoNombre(true)
     setTocadoTelefono(true)
     setTocadoCalle(true)
-    setTocadoMessenger(true)
 
     // Tras un intento fallido el foco va al primer campo por corregir, para que se anuncie su error.
     const corregir = (id: string, mensaje: string) => {
@@ -212,10 +219,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
       return
     }
 
-    if (canal === 'messenger' && messenger.trim().length < 3) {
-      corregir('ck-msn', 'Escribe tu usuario o enlace de Messenger para escribirte por ahí.')
-      return
-    }
 
     if (!paso2Completado) {
       corregir(!calleNumero.trim() ? 'ck-4' : !colonia.trim() ? 'ck-6' : 'ck-7', 'Escribe calle y número, colonia y un código postal de 5 dígitos.')
@@ -254,7 +257,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
         name: nombre.trim(),
         phone: telefono,
         email: correo.trim() || undefined,
-        accepts_whatsapp: canal === 'whatsapp' && aceptaWhatsApp,
+        accepts_whatsapp: aceptaWhatsApp,
       },
       delivery:
         entrega === 'envio'
@@ -516,68 +519,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 />
               </div>
 
-              <fieldset className="flex flex-col gap-2 pt-1">
-                <legend className="text-[11px] font-bold text-on-surface-variant">¿Por dónde te escribimos sobre tu pedido?</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['whatsapp', 'chat', 'WhatsApp'],
-                      ['messenger', 'forum', 'Messenger'],
-                    ] as const
-                  ).map(([valor, icono, texto]) => (
-                    <label
-                      key={valor}
-                      className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-[13px] font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
-                        canal === valor ? 'bg-secondary-container/30 ring-2 ring-primary' : 'bg-surface-container-low ring-1 ring-surface-variant/60'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="canal-contacto"
-                        value={valor}
-                        checked={canal === valor}
-                        onChange={() => setCanal(valor)}
-                        className="size-4 accent-primary"
-                      />
-                      <Icon name={icono} className="text-[18px] text-primary" />
-                      {texto}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              {canal === 'messenger' ? (
-                <div>
-                  <label htmlFor="ck-msn" className="text-[11px] font-bold text-on-surface-variant">
-                    Tu usuario o enlace de Messenger:
-                  </label>
-                  <input
-                    id="ck-msn"
-                    type="text"
-                    name="messenger"
-                    autoComplete="off"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    maxLength={100}
-                    required
-                    aria-invalid={tocadoMessenger && messenger.trim().length < 3 ? true : undefined}
-                    aria-describedby={tocadoMessenger && messenger.trim().length < 3 ? 'ck-msn-error' : undefined}
-                    value={messenger}
-                    onChange={(e) => setMessenger(e.target.value)}
-                    onBlur={() => setTocadoMessenger(true)}
-                    placeholder="Ej. m.me/tunombre"
-                    className="mt-1 w-full rounded-xl bg-surface-container-low px-3.5 py-3 text-base md:text-[14px] text-on-surface ring-1 ring-surface-variant/70 outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  {tocadoMessenger && messenger.trim().length < 3 && (
-                    <p id="ck-msn-error" className="mt-1 text-[11px] font-bold text-error">
-                      Escribe tu usuario o enlace de Messenger.
-                    </p>
-                  )}
-                  <p className="mt-1 text-[11px] text-on-surface-variant">
-                    El celular sigue siendo necesario para tu folio y el cobro CoDi.
-                  </p>
-                </div>
-              ) : (
                 <label className="flex items-start gap-2.5 cursor-pointer pt-1">
                   <input
                     type="checkbox"
@@ -589,7 +530,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                     Acepto recibir mensajes de WhatsApp sobre mi pedido (únicamente notificaciones sobre el estado de confección y la entrega).
                   </span>
                 </label>
-              )}
 
               <div>
                 <label htmlFor="ck-notas" className="text-[11px] font-bold text-on-surface-variant">
@@ -609,10 +549,82 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
 
             </section>
 
+            {/* 2. Pago / Anticipo */}
+            <section id="ck-sec-pago" className="scroll-mt-36 rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-headline text-base font-bold text-on-surface">2. Pago con CoDi</h2>
+                <MarcaPeyCodi />
+              </div>
+
+              {/* El anticipo solo aparece si el servidor lo acepta en la tienda. */}
+              {permiteAnticipo && (
+                <div className="grid grid-cols-2 gap-3">
+                  {(
+                    [
+                      ['completo', 'Pago completo', total, 'Todo hoy'],
+                      ['anticipo', `Anticipo ${cotizacion?.deposit_percent}%`, montoAnticipo, 'El resto al recibir'],
+                    ] as const
+                  ).map(([valor, titulo, monto, nota]) => (
+                    <button
+                      key={valor}
+                      type="button"
+                      aria-pressed={modalidad === valor}
+                      onClick={() => setModalidad(valor)}
+                      className={`rounded-2xl p-4 text-center transition-all ${
+                        modalidad === valor
+                          ? 'bg-primary/5 ring-2 ring-primary shadow-xs'
+                          : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
+                      }`}
+                    >
+                      <span className="text-[11px] font-semibold text-on-surface-variant">{titulo}</span>
+                      <p className="font-headline text-xl font-bold text-primary mt-0.5">{pesos(monto)} MXN</p>
+                      <span className="text-[10px] text-on-surface-variant font-medium mt-1 block">{nota}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cómo quieres recibir el cobro?</legend>
+                {(
+                  [
+                    ['push', 'send_to_mobile', 'Notificación a mi celular', 'Te llega a la app de tu banco y solo la aceptas.'],
+                    ['qr', 'qr_code_2', 'Código QR', 'Lo escaneas con la app de tu banco desde otro celular.'],
+                  ] as const
+                ).map(([valor, icono, titulo, nota]) => (
+                  <label
+                    key={valor}
+                    className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
+                      metodo === valor
+                        ? 'bg-primary/5 ring-2 ring-primary'
+                        : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="metodo-cobro"
+                      value={valor}
+                      checked={metodo === valor}
+                      onChange={() => setMetodo(valor)}
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    <Icon name={icono} className="text-[24px] text-primary" />
+                    <span className="min-w-0">
+                      <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
+                      <span className="block text-[12px] leading-snug text-on-surface-variant">
+                        {valor === 'push' && telefono.length === 10 ? `Llegará al ${telefono.slice(0, 2)} ${telefono.slice(2, 6)} ${telefono.slice(6)}. ` : ''}
+                        {nota}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+
+            </section>
             {/* 3. Entrega */}
             <section id="ck-sec-entrega" className="scroll-mt-36 rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 flex flex-col gap-3.5">
               <h2 className="font-headline text-base font-bold text-on-surface">
-                2. Entrega en CDMX
+                3. Entrega en CDMX
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -772,109 +784,40 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
               )}
             </section>
 
-            {/* 4. Pago / Anticipo */}
-            <section id="ck-sec-pago" className="scroll-mt-36 rounded-2xl bg-surface-container-lowest p-5 shadow-sm ring-1 ring-surface-variant/60 flex flex-col gap-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-headline text-base font-bold text-on-surface">3. Pago con CoDi</h2>
-                <MarcaPeyCodi />
-              </div>
-
-              {/* El anticipo solo aparece si el servidor lo acepta en la tienda. */}
-              {permiteAnticipo && (
-                <div className="grid grid-cols-2 gap-3">
-                  {(
-                    [
-                      ['completo', 'Pago completo', total, 'Todo hoy'],
-                      ['anticipo', `Anticipo ${cotizacion?.deposit_percent}%`, montoAnticipo, 'El resto al recibir'],
-                    ] as const
-                  ).map(([valor, titulo, monto, nota]) => (
-                    <button
-                      key={valor}
-                      type="button"
-                      aria-pressed={modalidad === valor}
-                      onClick={() => setModalidad(valor)}
-                      className={`rounded-2xl p-4 text-center transition-all ${
-                        modalidad === valor
-                          ? 'bg-primary/5 ring-2 ring-primary shadow-xs'
-                          : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
-                      }`}
-                    >
-                      <span className="text-[11px] font-semibold text-on-surface-variant">{titulo}</span>
-                      <p className="font-headline text-xl font-bold text-primary mt-0.5">{pesos(monto)} MXN</p>
-                      <span className="text-[10px] text-on-surface-variant font-medium mt-1 block">{nota}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cómo quieres recibir el cobro?</legend>
-                {(
-                  [
-                    ['push', 'send_to_mobile', 'Notificación a mi celular', 'Te llega a la app de tu banco y solo la aceptas.'],
-                    ['qr', 'qr_code_2', 'Código QR', 'Lo escaneas con la app de tu banco desde otro celular.'],
-                  ] as const
-                ).map(([valor, icono, titulo, nota]) => (
-                  <label
-                    key={valor}
-                    className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
-                      metodo === valor
-                        ? 'bg-primary/5 ring-2 ring-primary'
-                        : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="metodo-cobro"
-                      value={valor}
-                      checked={metodo === valor}
-                      onChange={() => setMetodo(valor)}
-                      className="size-4 shrink-0 accent-primary"
-                    />
-                    <Icon name={icono} className="text-[24px] text-primary" />
-                    <span className="min-w-0">
-                      <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
-                      <span className="block text-[12px] leading-snug text-on-surface-variant">
-                        {valor === 'push' && telefono.length === 10 ? `Llegará al ${telefono.slice(0, 2)} ${telefono.slice(2, 6)} ${telefono.slice(6)}. ` : ''}
-                        {nota}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-
-              <label
-                htmlFor="ck-privacidad"
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-[13px] font-semibold text-on-surface ring-1 ${
-                  faltaPrivacidad ? 'bg-error-container/40 ring-error' : 'bg-surface-container-low ring-surface-variant/60'
-                }`}
-              >
-                <input
-                  id="ck-privacidad"
-                  type="checkbox"
-                  checked={aceptaPrivacidad}
-                  onChange={(e) => {
-                    setAceptaPrivacidad(e.target.checked)
-                    if (e.target.checked) {
-                      setFaltaPrivacidad(false)
-                      setErrorGeneral(null)
-                    }
-                  }}
-                  aria-invalid={faltaPrivacidad ? true : undefined}
-                  className="mt-0.5 size-5 shrink-0 accent-primary"
-                />
-                <span>
-                  Acepto el{' '}
-                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
-                    aviso de privacidad
-                  </a>{' '}
-                  y el uso de mis datos para este pedido.
-                </span>
-              </label>
-              {faltaPrivacidad && (
-                <p role="alert" className="-mt-2 text-[12px] font-bold text-error">Marca la casilla para poder pagar.</p>
-              )}
-            </section>
+            {/* Aviso de privacidad: último requisito antes de pagar */}
+            <div className="flex flex-col gap-2">
+                <label
+                  htmlFor="ck-privacidad"
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-[13px] font-semibold text-on-surface ring-1 ${
+                    faltaPrivacidad ? 'bg-error-container/40 ring-error' : 'bg-surface-container-low ring-surface-variant/60'
+                  }`}
+                >
+                  <input
+                    id="ck-privacidad"
+                    type="checkbox"
+                    checked={aceptaPrivacidad}
+                    onChange={(e) => {
+                      setAceptaPrivacidad(e.target.checked)
+                      if (e.target.checked) {
+                        setFaltaPrivacidad(false)
+                        setErrorGeneral(null)
+                      }
+                    }}
+                    aria-invalid={faltaPrivacidad ? true : undefined}
+                    className="mt-0.5 size-5 shrink-0 accent-primary"
+                  />
+                  <span>
+                    Acepto el{' '}
+                    <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+                      aviso de privacidad
+                    </a>{' '}
+                    y el uso de mis datos para este pedido.
+                  </span>
+                </label>
+                {faltaPrivacidad && (
+                  <p role="alert" className="-mt-2 text-[12px] font-bold text-error">Marca la casilla para poder pagar.</p>
+                )}
+            </div>
           </div>
 
           {/* COLUMNA DERECHA (lg:col-span-5 lg:sticky lg:top-24): Resumen Financiero y Confirmación */}
@@ -947,13 +890,18 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
               <div className="hidden lg:flex flex-col gap-2">
                 <button
                   type="button"
-                  disabled={creando || !cotizacion || pushEnEspera || !enLinea}
+                  disabled={!puedePagar}
                   onClick={() => handleConfirmarPedido()}
                   className="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[15px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
                 >
                   <Icon name={creando ? 'sync' : metodo === 'qr' ? 'qr_code_2' : 'send_to_mobile'} className={`text-[20px] ${creando ? 'animate-spin' : ''}`} />
                   {textoBoton}
                 </button>
+                {!listoParaPagar && (
+                  <p className="text-center text-[12px] font-semibold text-on-surface-variant">
+                    Para pagar falta: {faltantes.join(', ')}.
+                  </p>
+                )}
                 <p className="text-center text-[11px] leading-snug text-on-surface-variant">
                   {metodo === 'qr'
                     ? 'En el siguiente paso verás el código QR para pagar.'
@@ -975,12 +923,20 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
           </div>
           <button
             type="button"
-            disabled={creando || !cotizacion || pushEnEspera || !enLinea}
+            disabled={!puedePagar}
             onClick={() => handleConfirmarPedido()}
-            className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[15px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
+            className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2 text-[14px] leading-tight font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
           >
             <Icon name={creando ? 'sync' : metodo === 'qr' ? 'qr_code_2' : 'send_to_mobile'} className={`text-[19px] ${creando ? 'animate-spin' : ''}`} />
-            {creando ? 'Creando tu cobro...' : !enLinea ? 'Sin conexión' : pushEnEspera ? `Espera ${espera.texto}` : 'Pagar con CoDi'}
+            {creando
+              ? 'Creando tu cobro...'
+              : !enLinea
+                ? 'Sin conexión'
+                : pushEnEspera
+                  ? `Espera ${espera.texto}`
+                  : listoParaPagar
+                    ? 'Pagar con CoDi'
+                    : `Falta ${faltantes[0]}`}
           </button>
         </div>
       </div>
