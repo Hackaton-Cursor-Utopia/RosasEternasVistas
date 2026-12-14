@@ -11,6 +11,7 @@ import type { PedidoGuardado } from '../../lib/ordersStorage'
 import {
   fetchPedidos,
   updateEstadoPedido,
+  type CobroSaldoAuto,
   liquidarSaldoPedidoApi,
   type EstadoOperativo,
 } from '../../api/orders'
@@ -36,6 +37,7 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
   const tituloDetalle = useId()
   const [pedidoDetalle, setPedidoDetalle] = useState<PedidoGuardado | null>(null)
   const [errorDetalle, setErrorDetalle] = useState<string | null>(null)
+  const [avisoCobro, setAvisoCobro] = useState<CobroSaldoAuto | null>(null)
   const [copiadoFolio, setCopiadoFolio] = useState(false)
   const [cobro, setCobro] = useState<{ ventaId: number; cobroId: number } | null>(null)
   const [procesandoPago, setProcesandoPago] = useState(false)
@@ -83,6 +85,7 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
 
   const abrirDetalle = (pedido: PedidoGuardado | null) => {
     setErrorDetalle(null)
+    setAvisoCobro(null)
     setOtroMedio(null)
     setPedidoDetalle(pedido)
   }
@@ -104,8 +107,23 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
 
   const handleCambiarEstado = (nuevoEstado: EstadoOperativo) => {
     if (!pedidoDetalle) return
+    // Un pedido de la tienda con anticipo: al entregarlo el servidor manda el cobro CoDi del resto.
+    if (
+      nuevoEstado === 'entregado' &&
+      !pedidoDetalle.tipoVenta &&
+      pedidoDetalle.saldoRestante > 0 &&
+      (pedidoDetalle.montoPagado ?? pedidoDetalle.pagadoHoy) > 0 &&
+      !window.confirm(
+        `Al marcarlo como entregado se enviará una notificación de cobro CoDi por ${formatMxn(pedidoDetalle.saldoRestante)} al celular ${pedidoDetalle.clienteTelefono}. ¿Continuar?`,
+      )
+    ) {
+      return
+    }
+    setAvisoCobro(null)
     void ejecutar(async () => {
-      setPedidoDetalle(await updateEstadoPedido(pedidoDetalle.folio, nuevoEstado))
+      const res = await updateEstadoPedido(pedidoDetalle.folio, nuevoEstado)
+      setPedidoDetalle(res.pedido)
+      setAvisoCobro(res.cobroSaldo)
       await recargarPedidos()
     }, 'No se pudo cambiar el estado.')
   }
@@ -438,6 +456,16 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
               {errorDetalle && (
                 <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">
                   {errorDetalle}
+                </p>
+              )}
+              {avisoCobro && (
+                <p
+                  role={avisoCobro.enviado ? 'status' : 'alert'}
+                  className={`rounded-xl p-3 text-[12px] font-semibold ${
+                    avisoCobro.enviado ? 'bg-emerald-50 text-emerald-900' : 'bg-error-container text-on-error-container'
+                  }`}
+                >
+                  {avisoCobro.mensaje}
                 </p>
               )}
               {/* 1. SECCIÓN DE COBRO DEL SALDO PENDIENTE (SI HAY SALDO) */}

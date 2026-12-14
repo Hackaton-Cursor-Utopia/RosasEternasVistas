@@ -115,10 +115,6 @@ export function PrivacidadPage() {
             <li>
               <strong className="text-on-surface">Dedicatoria:</strong> para quién es, de parte de quién y el mensaje.
             </li>
-            <li>
-              <strong className="text-on-surface">Preferencia de WhatsApp:</strong> si aceptas que te escribamos por ahí
-              y la fecha en que lo aceptaste.
-            </li>
           </Lista>
           <p>Datos que se generan o recibimos por el pedido y el pago:</p>
           <Lista>
@@ -156,8 +152,9 @@ export function PrivacidadPage() {
             <li>Generar y confirmar el cobro por CoDi, y conciliar los pagos.</li>
             <li>Entregar tu pedido a domicilio o coordinar que lo recojas.</li>
             <li>
-              Contactarte sobre tu pedido (confirmaciones, dudas, entrega), por llamada, mensaje o por WhatsApp si lo
-              aceptaste, y darte seguimiento o atender aclaraciones y garantía.
+              Contactarte sobre tu pedido (confirmaciones, dudas, entrega), por llamada, mensaje o por WhatsApp, y darte
+              seguimiento o atender aclaraciones y garantía. Te escribimos por WhatsApp solo sobre tu pedido: su
+              preparación, el pago y la entrega.
             </li>
             <li>Cumplir obligaciones contables y fiscales y atender requerimientos de autoridad.</li>
           </Lista>
@@ -238,8 +235,8 @@ export function PrivacidadPage() {
               navegador cuando abres la página. No les enviamos datos de tus pedidos.
             </li>
             <li>
-              <strong className="text-on-surface">WhatsApp (Meta):</strong> solo si tú nos escribes o nos aceptas
-              contactarte por ahí; la conversación queda sujeta a sus condiciones.
+              <strong className="text-on-surface">WhatsApp (Meta):</strong> solo para escribirte sobre tu pedido
+              (preparación, pago y entrega) o si tú nos escribes; la conversación queda sujeta a sus condiciones.
             </li>
           </Lista>
           <p>

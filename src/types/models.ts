@@ -309,6 +309,8 @@ export interface PedidoTienda {
   balance: string
   items: Array<{ name: string; qty: number; unit_price: string; extras: string[] }>
   payment: CobroTienda | null
+  /** "deposit": anticipo; el resto se cobra al entregar. */
+  payment_plan?: 'full' | 'deposit'
   can_retry: boolean
   created_at?: string
 }

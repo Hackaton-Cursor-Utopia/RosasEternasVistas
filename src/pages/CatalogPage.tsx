@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { DeliveryModal } from '../components/catalog/DeliveryModal'
 import { ProductCard } from '../components/catalog/ProductCard'
 import { QuickViewModal } from '../components/catalog/QuickViewModal'
 import { AppShell } from '../components/layout/AppShell'
@@ -43,8 +42,6 @@ export function CatalogPage() {
   ]
 
   const [deliveryById, setDeliveryById] = useState<Record<string, MetodoEntrega | null>>({})
-  const [modalProduct, setModalProduct] = useState<Producto | null>(null)
-  const [modalChoice, setModalChoice] = useState<MetodoEntrega>('envio')
   const [quickViewProduct, setQuickViewProduct] = useState<Producto | null>(null)
 
   // /ramo/:id abre la vista rápida de ese ramo sobre la tienda (enlace compartido).
@@ -102,13 +99,7 @@ export function CatalogPage() {
   }
 
   const onBuy = (product: Producto) => {
-    const selected = deliveryById[product.id] ?? null
-    if (selected) {
-      goCheckout(product, selected)
-      return
-    }
-    setModalChoice('envio')
-    setModalProduct(product)
+    goCheckout(product, deliveryById[product.id] ?? 'envio')
   }
 
   return (
@@ -285,20 +276,6 @@ export function CatalogPage() {
           </p>
         )}
       </div>
-
-      {/* Modal de Selección de Entrega */}
-      {modalProduct && (
-        <DeliveryModal
-          product={modalProduct}
-          choice={modalChoice}
-          onChoice={setModalChoice}
-          onClose={() => setModalProduct(null)}
-          onConfirm={() => {
-            goCheckout(modalProduct, modalChoice)
-            setModalProduct(null)
-          }}
-        />
-      )}
 
       {/* Modal de Vista Rápida */}
       {ramoAbierto && (

@@ -283,6 +283,7 @@ export function consultarPedidoDemo(token: string): PedidoTienda {
     balance: venta.balance,
     items,
     payment: vigente,
+    payment_plan: venta.payment_plan,
     can_retry: !vigente && venta.status !== 'paid',
   }
 }
@@ -299,16 +300,24 @@ export function simularPagoDemo(folio: string): void {
   if (registro) {
     const { venta } = registro
     const ahora = new Date().toISOString()
-    venta.status = 'paid'
-    venta.payment_status = 'paid'
-    venta.amount_paid = venta.total
-    venta.balance = dinero(0)
-    venta.settled_at = ahora
+    // Se paga lo que pedían los cobros pendientes (el anticipo, si fue anticipo); sin cobro pendiente, todo el saldo.
+    const pendienteC = venta.payments
+      .filter((p) => p.status === 'pending')
+      .reduce((suma, p) => suma + Math.round(Number(p.amount) * 100), 0)
+    const totalC = Math.round(Number(venta.total) * 100)
+    const pagadoC = Math.min(totalC, Math.round(Number(venta.amount_paid) * 100) + (pendienteC || totalC))
+    const completo = pagadoC >= totalC
+    venta.status = completo ? 'paid' : 'pending'
+    venta.payment_status = completo ? 'paid' : 'partial'
+    venta.amount_paid = deCentavos(pagadoC)
+    venta.balance = deCentavos(totalC - pagadoC)
+    if (completo) venta.settled_at = ahora
     // Solo se pagan los cobros que seguían pendientes; los vencidos o cancelados se quedan como estaban.
     venta.payments = venta.payments.map((p) =>
       p.status === 'pending' ? { ...p, status: 'paid', counted: true, paid_at: ahora, amount_received: p.amount } : p,
     )
     guardar(lista)
+    if (!completo) return
   }
   liquidarSaldoPedido(folio)
 }

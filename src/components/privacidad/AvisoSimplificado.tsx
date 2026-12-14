@@ -16,7 +16,7 @@ export function AvisoSimplificado({ className = '' }: { className?: string }) {
       <p>
         <strong className="text-on-surface">Aviso de privacidad.</strong> {responsable} es responsable de tus datos. Pedimos
         nombre, celular, correo (opcional), dirección y dedicatoria solo para preparar, cobrar (CoDi vía pey) y entregar tu
-        pedido. No los vendemos ni los usamos para publicidad; no escribas datos sensibles en la dedicatoria.{' '}
+        pedido; te escribimos por WhatsApp solo sobre tu pedido (preparación, pago y entrega). No los vendemos ni los usamos para publicidad; no escribas datos sensibles en la dedicatoria.{' '}
         <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline underline-offset-2">
           Leer el aviso completo
         </a>

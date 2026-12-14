@@ -83,7 +83,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [correo, setCorreo] = useState('')
-  const [aceptaWhatsApp, setAceptaWhatsApp] = useState(false)
   const [notasCliente, setNotasCliente] = useState('')
   // Aviso de privacidad: nunca viene marcada; vale mientras dure este checkout.
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false)
@@ -130,6 +129,10 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const total = cotizacion?.total
   const montoAnticipo = cotizacion?.deposit_amount
   const pagasHoy = modalidad === 'anticipo' ? montoAnticipo : total
+  const restoAnticipo =
+    total && montoAnticipo
+      ? (Math.round(Number(total) * 100) - Math.round(Number(montoAnticipo) * 100)) / 100
+      : null
   const saldoAlRecibir =
     modalidad === 'anticipo' && total && montoAnticipo
       ? (Math.round(Number(total) * 100) - Math.round(Number(montoAnticipo) * 100)) / 100
@@ -257,7 +260,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
         name: nombre.trim(),
         phone: telefono,
         email: correo.trim() || undefined,
-        accepts_whatsapp: aceptaWhatsApp,
+        accepts_whatsapp: true,
       },
       delivery:
         entrega === 'envio'
@@ -519,18 +522,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 />
               </div>
 
-                <label className="flex items-start gap-2.5 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={aceptaWhatsApp}
-                    onChange={(e) => setAceptaWhatsApp(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded text-primary focus:ring-primary"
-                  />
-                  <span className="text-[11px] text-on-surface-variant leading-relaxed">
-                    Acepto recibir mensajes de WhatsApp sobre mi pedido (únicamente notificaciones sobre el estado de confección y la entrega).
-                  </span>
-                </label>
-
               <div>
                 <label htmlFor="ck-notas" className="text-[11px] font-bold text-on-surface-variant">
                   Notas para el atelier (opcional):
@@ -558,30 +549,47 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
 
               {/* El anticipo solo aparece si el servidor lo acepta en la tienda. */}
               {permiteAnticipo && (
-                <div className="grid grid-cols-2 gap-3">
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-2 text-[12px] font-bold text-on-surface-variant">¿Cuánto pagas hoy?</legend>
                   {(
                     [
-                      ['completo', 'Pago completo', total, 'Todo hoy'],
-                      ['anticipo', `Anticipo ${cotizacion?.deposit_percent}%`, montoAnticipo, 'El resto al recibir'],
+                      ['completo', 'Pago completo', `Pagas ${pesos(total)} MXN hoy.`],
+                      [
+                        'anticipo',
+                        `${cotizacion?.deposit_percent ?? 50}% hoy y el resto al recibir tu ramo`,
+                        `Hoy ${pesos(montoAnticipo)} MXN · Al recibir ${pesos(restoAnticipo)} MXN.`,
+                      ],
                     ] as const
-                  ).map(([valor, titulo, monto, nota]) => (
-                    <button
+                  ).map(([valor, titulo, nota]) => (
+                    <label
                       key={valor}
-                      type="button"
-                      aria-pressed={modalidad === valor}
-                      onClick={() => setModalidad(valor)}
-                      className={`rounded-2xl p-4 text-center transition-all ${
+                      className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3.5 transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${
                         modalidad === valor
-                          ? 'bg-primary/5 ring-2 ring-primary shadow-xs'
+                          ? 'bg-primary/5 ring-2 ring-primary'
                           : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
                       }`}
                     >
-                      <span className="text-[11px] font-semibold text-on-surface-variant">{titulo}</span>
-                      <p className="font-headline text-xl font-bold text-primary mt-0.5">{pesos(monto)} MXN</p>
-                      <span className="text-[10px] text-on-surface-variant font-medium mt-1 block">{nota}</span>
-                    </button>
+                      <input
+                        type="radio"
+                        name="modalidad-pago"
+                        value={valor}
+                        checked={modalidad === valor}
+                        onChange={() => setModalidad(valor)}
+                        className="size-4 shrink-0 accent-primary"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-bold text-on-surface">{titulo}</span>
+                        <span className="block text-[12px] leading-snug text-on-surface-variant">{nota}</span>
+                      </span>
+                    </label>
                   ))}
-                </div>
+                  {modalidad === 'anticipo' && (
+                    <p className="flex items-start gap-1.5 text-[12px] leading-snug text-on-surface-variant">
+                      <Icon name="info" className="mt-0.5 text-[15px] shrink-0" />
+                      Cuando recibas tu ramo te llega una notificación CoDi a tu celular por el resto; solo la aceptas.
+                    </p>
+                  )}
+                </fieldset>
               )}
 
               <fieldset className="flex flex-col gap-2">
@@ -744,11 +752,6 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                       className="mt-1 w-full rounded-xl bg-surface-container-lowest px-3.5 py-3 text-base md:text-[14px] text-on-surface ring-1 ring-surface-variant/70 outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
-
-                  <p className="flex items-center gap-1.5 text-[11px] text-on-surface-variant">
-                    <Icon name="info" className="text-[15px]" />
-                    El costo de envío que ves es el precio final.
-                  </p>
                 </div>
               ) : (
                 <div className="mt-1 flex flex-col gap-2">
@@ -868,7 +871,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 </div>
                 {saldoAlRecibir > 0 && (
                   <div className="flex justify-between text-[11px] text-on-surface-variant">
-                    <span>Saldo al recibir:</span>
+                    <span>Al recibir tu ramo:</span>
                     <span className="font-semibold">{formatMxn(saldoAlRecibir)} MXN</span>
                   </div>
                 )}
@@ -918,7 +921,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
       <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-surface-variant/40 bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-xl">
         <div className="mx-auto flex max-w-xl items-center gap-3">
           <div className="shrink-0">
-            <span className="block text-[10px] font-bold uppercase text-on-surface-variant">Total</span>
+            <span className="block text-[10px] font-bold uppercase text-on-surface-variant">Pagas hoy</span>
             <span className="font-headline text-lg font-bold leading-tight text-primary">{pesos(pagasHoy)}</span>
           </div>
           <button
@@ -935,7 +938,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 : pushEnEspera
                   ? `Espera ${espera.texto}`
                   : listoParaPagar
-                    ? 'Pagar con CoDi'
+                    ? `Pagar ${pagasHoy ? formatMxn(pagasHoy) : ''} con CoDi`.replace('  ', ' ')
                     : `Falta ${faltantes[0]}`}
           </button>
         </div>

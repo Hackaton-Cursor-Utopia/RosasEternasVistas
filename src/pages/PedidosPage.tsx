@@ -512,6 +512,22 @@ function DetallePedido({ token, local, onCerrar }: DetallePedidoProps) {
                       <p className="font-headline text-lg font-bold text-amber-950">Pago en revisión</p>
                       <p className="text-[12px] text-amber-900">El atelier está comprobando un pago de este pedido.</p>
                     </div>
+                  ) : saldo > 0 && activo && pedido.payment_plan === 'deposit' && Number(pedido.amount_paid) > 0 ? (
+                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 flex flex-col gap-3">
+                      <p className="flex items-start gap-2 text-[13px] leading-relaxed text-on-surface">
+                        <Icon name="info" className="mt-0.5 text-[18px] shrink-0 text-primary" />
+                        <span>
+                          Falta {formatMxn(pedido.balance)} MXN. Te llega la notificación de cobro CoDi a tu celular cuando recibas tu ramo.
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setMostrarModalLiquidacion(true)}
+                        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/40 px-4 py-2 text-[12px] font-bold text-primary hover:bg-primary/5 active:scale-[0.98] transition-all"
+                      >
+                        Pagar el resto ahora
+                      </button>
+                    </div>
                   ) : saldo > 0 && activo ? (
                     <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 flex flex-col justify-between gap-4">
                       <div>

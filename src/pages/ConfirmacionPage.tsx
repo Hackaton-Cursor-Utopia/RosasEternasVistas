@@ -30,6 +30,7 @@ export function ConfirmacionPage() {
 
   const [copiadoFolio, setCopiadoFolio] = useState(false)
   const [mostrarTicketModal, setMostrarTicketModal] = useState(false)
+  const [pagarRestoAhora, setPagarRestoAhora] = useState(false)
 
   // Cuando llega el pago la página cambia de "paga" a "pedido creado": se vuelve arriba para verlo.
   const yaPagado = Boolean(pedido && Number(pedido.amount_paid) > 0)
@@ -215,6 +216,8 @@ export function ConfirmacionPage() {
   }
 
   const debeSaldo = !cancelado && !enRevision && Number(pedido.balance) > 0
+  // Anticipo recibido: el resto se cobra al entregar; la caja de pago solo sale si la persona la pide.
+  const anticipoRecibido = debeSaldo && abonado && !pagado
 
   return (
     <div className="min-h-dvh flex flex-col bg-surface text-on-surface antialiased">
@@ -246,7 +249,7 @@ export function ConfirmacionPage() {
                 ? 'No vuelvas a pagar: el atelier está comprobando el aviso de tu banco.'
                 : pagado
                   ? `${local ? `Gracias, ${local.clienteNombre.split(' ')[0]}. ` : ''}Recibimos tu pago y empezamos a preparar tu ramo.`
-                  : 'Recibimos tu anticipo. Falta cubrir el saldo pendiente.'}
+                  : `${local ? `Gracias, ${local.clienteNombre.split(' ')[0]}. ` : ''}Recibimos tu anticipo y empezamos a preparar tu ramo.`}
           </p>
 
           {/* Folio Enorme */}
@@ -268,7 +271,7 @@ export function ConfirmacionPage() {
             <span>{ticket.fecha}</span>
             <span>•</span>
             <span className="rounded-full bg-secondary-container/40 px-2 py-0.5 text-[10px] font-bold text-primary uppercase">
-              {pagado && pedido.order_status === 'Pendiente' ? 'Confirmado' : (ESTADOS_TALLER[pedido.order_status] ?? pedido.order_status)}
+              {(pagado || abonado) && pedido.order_status === 'Pendiente' ? 'Confirmado' : (ESTADOS_TALLER[pedido.order_status] ?? pedido.order_status)}
             </span>
           </div>
         </div>
@@ -317,7 +320,27 @@ export function ConfirmacionPage() {
         </div>
 
         {/* CAJA DE PAGO CODI: solo si queda saldo después de un anticipo */}
-        {debeSaldo && (
+        {anticipoRecibido && (
+        <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-3">
+          <p className="flex items-start gap-2 text-[13px] leading-relaxed text-on-surface">
+            <Icon name="info" className="mt-0.5 text-[18px] shrink-0 text-primary" />
+            <span>
+              Falta {formatMxn(pedido.balance)} MXN. Te llega la notificación de cobro CoDi a tu celular cuando recibas tu ramo.
+            </span>
+          </p>
+          {!pagarRestoAhora && (
+            <button
+              type="button"
+              onClick={() => setPagarRestoAhora(true)}
+              className="flex min-h-11 w-full items-center justify-center rounded-xl border border-primary/40 px-4 py-2 text-[12px] font-bold text-primary hover:bg-primary/5 active:scale-[0.98] transition-all"
+            >
+              Pagar el resto ahora
+            </button>
+          )}
+        </div>
+        )}
+
+        {debeSaldo && (!anticipoRecibido || pagarRestoAhora) && (
         <div className="rounded-2xl border border-primary/20 bg-surface-container-low p-2 shadow-sm space-y-3 min-[360px]:p-4">
           {error && (
             <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">

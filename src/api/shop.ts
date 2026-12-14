@@ -32,8 +32,9 @@ export async function cotizar(
   tienda = false,
 ): Promise<Cotizacion> {
   if (USE_MOCKS) {
-    const demo = cotizarDemo(items, entrega)
-    return tienda ? { ...demo, deposit_allowed: false, deposit_amount: null } : demo
+    // La tienda también acepta anticipo (SHOP_ALLOW_DEPOSIT del servidor).
+    void tienda
+    return cotizarDemo(items, entrega)
   }
   return api.post<Cotizacion>(
     '/shop/quote',

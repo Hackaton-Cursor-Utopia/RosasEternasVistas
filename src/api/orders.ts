@@ -1,6 +1,7 @@
 import { api } from './client'
 import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
+import { formatMxn } from '../lib/format'
 import {
   obtenerPedidosLocales,
   cambiarEstadoPedido,
@@ -26,21 +27,49 @@ export async function fetchPedidos(): Promise<PedidoGuardado[]> {
   return api.get<PedidoGuardado[]>('/pedidos')
 }
 
+/** Cobro CoDi del saldo que el servidor envía solo al marcar entregado un pedido de la tienda. */
+export interface CobroSaldoAuto {
+  enviado: boolean
+  monto: number
+  mensaje: string
+}
+
+export interface ResultadoEstadoPedido {
+  pedido: PedidoGuardado
+  cobroSaldo: CobroSaldoAuto | null
+}
+
 export async function updateEstadoPedido(
   folio: string,
   nuevoEstado: EstadoOperativo,
-): Promise<PedidoGuardado> {
+): Promise<ResultadoEstadoPedido> {
   if (USE_MOCKS) {
+    const antes = obtenerPedidosLocales().find((p) => p.folio === folio)
     const local = cambiarEstadoPedido(folio, nuevoEstado)
     if (!local) throw new Error('Pedido no encontrado.')
-    return local
+    const cobra =
+      nuevoEstado === 'entregado' &&
+      antes &&
+      !antes.tipoVenta &&
+      antes.saldoRestante > 0 &&
+      (antes.montoPagado ?? antes.pagadoHoy) > 0
+    return {
+      pedido: local,
+      cobroSaldo: cobra
+        ? {
+            enviado: true,
+            monto: antes.saldoRestante,
+            mensaje: `Te enviamos la notificación de cobro CoDi por ${formatMxn(antes.saldoRestante)} MXN al celular del cliente.`,
+          }
+        : null,
+    }
   }
-  const res = await api.patch<{ ok: boolean; pedido: PedidoGuardado }>(
+  const res = await api.patch<{ ok: boolean; pedido: PedidoGuardado; cobroSaldo?: CobroSaldoAuto | null }>(
     `/pedidos/${encodeURIComponent(folio)}/estado`,
     { estado: nuevoEstado },
   )
   window.dispatchEvent(new Event('pedidos-updated'))
-  return res.pedido
+  return { pedido: res.pedido, cobroSaldo: res.cobroSaldo ?? null }
 }
 
 /** Registra el saldo como pago MANUAL (efectivo o transferencia). No es un cobro CoDi. */

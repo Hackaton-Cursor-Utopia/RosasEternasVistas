@@ -12,7 +12,6 @@ import { BotonCompartir } from '../components/ui/BotonCompartir'
 import { formatMxn } from '../lib/format'
 import type { MetodoEntrega, Producto } from '../types/models'
 import { useState } from 'react'
-import { DeliveryModal } from '../components/catalog/DeliveryModal'
 
 export function FavoritosPage() {
   const navigate = useNavigate()
@@ -21,8 +20,6 @@ export function FavoritosPage() {
   const { startCheckout } = useCheckout()
   const { agregar, cantidadDe } = useCart()
   const [deliveryById, setDeliveryById] = useState<Record<string, MetodoEntrega | null>>({})
-  const [modalProduct, setModalProduct] = useState<Producto | null>(null)
-  const [modalChoice, setModalChoice] = useState<MetodoEntrega>('envio')
 
   const { productos, loading, error, recargar } = useCatalog()
   const ramosFavoritos = productos.filter((p) => favorites.includes(p.id))
@@ -46,13 +43,7 @@ export function FavoritosPage() {
   }
 
   const onBuy = (product: Producto) => {
-    const selected = deliveryById[product.id] ?? null
-    if (selected) {
-      goCheckout(product, selected)
-      return
-    }
-    setModalChoice('envio')
-    setModalProduct(product)
+    goCheckout(product, deliveryById[product.id] ?? 'envio')
   }
 
   // Texto para compartir la lista propia (sin el número del negocio)
@@ -170,19 +161,6 @@ ${ramosFavoritos
           </div>
         )}
       </div>
-
-      {modalProduct ? (
-        <DeliveryModal
-          product={modalProduct}
-          choice={modalChoice}
-          onChoice={setModalChoice}
-          onClose={() => setModalProduct(null)}
-          onConfirm={() => {
-            goCheckout(modalProduct, modalChoice)
-            setModalProduct(null)
-          }}
-        />
-      ) : null}
     </AppShell>
   )
 }
