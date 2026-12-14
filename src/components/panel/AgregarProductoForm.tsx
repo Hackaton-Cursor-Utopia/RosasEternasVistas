@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { createProducto, uploadProductoImagen } from '../../api/products'
+import { createProducto, editarProducto, uploadProductoImagen } from '../../api/products'
 import { fetchCatalogos, opcionesActivas, type CatalogosAgrupados } from '../../api/catalogos'
 import { mensajeError } from '../../api/client'
 import { Icon } from '../ui/Icon'
@@ -8,7 +8,7 @@ import { formatMxnExact } from '../../lib/format'
 import { centavosDeTexto, TASA_IVA_SERVIDOR, vistaPreviaIva } from '../../lib/iva'
 import type { Producto } from '../../types/models'
 
-type Vista = 'alta' | 'inventario'
+type Vista = 'alta' | 'editar' | 'inventario'
 
 type Props = {
   onSuccess?: (producto: Producto) => void
@@ -20,6 +20,7 @@ const TIPOS = ['image/jpeg', 'image/png', 'image/webp']
 /** Inventario con el alta de un arreglo dentro: "Agregar arreglo" ya no es una pestaña aparte del panel. */
 export function AgregarProductoForm({ onSuccess }: Props) {
   const [vista, setVista] = useState<Vista>('inventario')
+  const [editando, setEditando] = useState<Producto | null>(null)
   return (
     <div className="flex flex-col gap-5 pb-8">
       {vista === 'alta' ? (
@@ -30,8 +31,22 @@ export function AgregarProductoForm({ onSuccess }: Props) {
         </div>
         <FormularioArreglo onSuccess={onSuccess} verInventario={() => setVista('inventario')} />
         </>
+      ) : vista === 'editar' && editando ? (
+        <>
+        <div>
+          <h2 className="font-headline text-xl font-bold text-on-surface">Editar arreglo</h2>
+          <p className="text-[12px] text-on-surface-variant">Cambia los datos de {editando.nombre}.</p>
+        </div>
+        <FormularioArreglo key={editando.id} producto={editando} onSuccess={onSuccess} verInventario={() => setVista('inventario')} />
+        </>
       ) : (
-        <Inventario onAgregar={() => setVista('alta')} />
+        <Inventario
+          onAgregar={() => setVista('alta')}
+          onEditar={(p) => {
+            setEditando(p)
+            setVista('editar')
+          }}
+        />
       )}
     </div>
   )
@@ -44,20 +59,21 @@ type Subida =
   | { fase: 'lista'; url: string }
   | { fase: 'error'; mensaje: string }
 
-function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Producto) => void; verInventario: () => void }) {
-  const [nombre, setNombre] = useState('')
-  const [descripcion, setDescripcion] = useState('')
-  const [precio, setPrecio] = useState('')
-  const [stock, setStock] = useState('1')
-  const [piezas, setPiezas] = useState('12')
-  const [esTemporada, setEsTemporada] = useState(false)
-  const [ocasion, setOcasion] = useState('')
-  const [coleccion, setColeccion] = useState('')
+function FormularioArreglo({ producto: editado, onSuccess, verInventario }: { producto?: Producto; onSuccess?: (p: Producto) => void; verInventario: () => void }) {
+  const [nombre, setNombre] = useState(editado?.nombre ?? '')
+  const [descripcion, setDescripcion] = useState(editado?.descripcion ?? '')
+  const [precio, setPrecio] = useState(editado ? (editado.precioSinIva ?? (editado.precioUnitario / 1.16).toFixed(2)) : '')
+  const [stock, setStock] = useState(editado ? String(editado.stock) : '1')
+  const [piezas, setPiezas] = useState(editado ? String(editado.piezas) : '12')
+  const [esTemporada, setEsTemporada] = useState(editado?.esTemporada ?? false)
+  const [ocasion, setOcasion] = useState(editado?.ocasion ?? '')
   const [tocados, setTocados] = useState<Partial<Record<Campo, boolean>>>({})
   const [intento, setIntento] = useState(false)
 
-  const [archivo, setArchivo] = useState<{ nombre: string; vista: string } | null>(null)
-  const [subida, setSubida] = useState<Subida>({ fase: 'ninguna' })
+  const [archivo, setArchivo] = useState<{ nombre: string; vista: string } | null>(
+    editado?.image_url ? { nombre: editado.nombre, vista: editado.image_url } : null,
+  )
+  const [subida, setSubida] = useState<Subida>(editado?.image_url ? { fase: 'lista', url: editado.image_url } : { fase: 'ninguna' })
   const cancelarSubida = useRef<AbortController | null>(null)
 
   const [catalogos, setCatalogos] = useState<CatalogosAgrupados | null>(null)
@@ -67,7 +83,7 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
   const [creado, setCreado] = useState<{ producto: Producto; previa: ReturnType<typeof vistaPreviaIva> } | null>(null)
   const enCurso = useRef(false)
   const refs = useRef<Partial<Record<Campo, HTMLInputElement | null>>>({})
-  const ids = { nombre: useId(), descripcion: useId(), precio: useId(), stock: useId(), piezas: useId(), temporada: useId(), ocasion: useId(), coleccion: useId(), foto: useId(), aviso: useId() }
+  const ids = { nombre: useId(), descripcion: useId(), precio: useId(), stock: useId(), piezas: useId(), temporada: useId(), ocasion: useId(), foto: useId(), aviso: useId() }
 
   const cargarOpciones = () =>
     fetchCatalogos().then(
@@ -75,7 +91,7 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
         setCatalogos(datos)
         setErrorOpciones(null)
       },
-      (err: unknown) => setErrorOpciones(mensajeError(err, 'No se pudieron cargar las ocasiones y colecciones.')),
+      (err: unknown) => setErrorOpciones(mensajeError(err, 'No se pudieron cargar las temporadas.')),
     )
 
   useEffect(() => {
@@ -92,9 +108,7 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
   }, [archivo])
 
   const ocasiones = opcionesActivas(catalogos?.Ocasiones)
-  const colecciones = opcionesActivas(catalogos?.Colecciones)
   const ocasionElegida = ocasiones.some((o) => o.clave === ocasion) ? ocasion : (ocasiones[0]?.clave ?? 'todas')
-  const coleccionElegida = colecciones.some((c) => c.clave === coleccion) ? coleccion : (colecciones[0]?.clave ?? '')
 
   const errores = useMemo(() => {
     const e: Partial<Record<Campo, string>> = {}
@@ -163,18 +177,25 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
     setGuardando(true)
     const existencias = Number(stock)
     try {
-      const producto = await createProducto({
+      const cuerpo = {
         nombre: nombre.trim(),
         descripcion: descripcion.trim(),
         precioSinIva: precio.trim(),
         esTemporada,
         piezas: Number(piezas),
         ocasion: ocasionElegida,
-        coleccion: coleccionElegida,
         image_url: subida.fase === 'lista' ? subida.url : null,
-        estado: existencias === 0 ? 'agotado' : 'activo',
+        estado: existencias === 0 ? ('agotado' as const) : ('activo' as const),
         stock: existencias,
-      })
+      }
+      if (editado) {
+        const guardado = await editarProducto(editado.id, cuerpo)
+        window.dispatchEvent(new Event('catalogo-updated'))
+        onSuccess?.(guardado)
+        verInventario()
+        return
+      }
+      const producto = await createProducto(cuerpo)
       setCreado({ producto, previa: vista })
       window.dispatchEvent(new Event('catalogo-updated'))
       onSuccess?.(producto)
@@ -345,26 +366,18 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
             <div className="flex items-end">
               <label htmlFor={ids.temporada} className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl bg-surface-container-low px-3.5 text-[14px] font-bold ring-1 ring-surface-variant/70">
                 <input id={ids.temporada} type="checkbox" checked={esTemporada} onChange={(e) => setEsTemporada(e.target.checked)} className="size-5 accent-primary" />
-                Arreglo de temporada
+                Destacar como arreglo de temporada
               </label>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor={ids.ocasion} className={rotulo}>Ocasión</label>
+              <label htmlFor={ids.ocasion} className={rotulo}>Temporada</label>
               <select id={ids.ocasion} value={ocasionElegida} onChange={(e) => setOcasion(e.target.value)} disabled={!catalogos} className="mt-1 min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-[14px] font-semibold ring-1 ring-surface-variant/70">
                 {!catalogos && <option>{errorOpciones ? 'No se pudo cargar' : 'Cargando...'}</option>}
                 {catalogos && ocasiones.length === 0 && <option value="todas">Sin ocasiones registradas</option>}
                 {ocasiones.map((o) => <option key={o.clave} value={o.clave}>{o.nombre}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor={ids.coleccion} className={rotulo}>Colección</label>
-              <select id={ids.coleccion} value={coleccionElegida} onChange={(e) => setColeccion(e.target.value)} disabled={!catalogos} className="mt-1 min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-[14px] font-semibold ring-1 ring-surface-variant/70">
-                {!catalogos && <option>{errorOpciones ? 'No se pudo cargar' : 'Cargando...'}</option>}
-                {catalogos && colecciones.length === 0 && <option value="">Sin colecciones registradas</option>}
-                {colecciones.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}
               </select>
             </div>
           </div>
@@ -375,10 +388,15 @@ function FormularioArreglo({ onSuccess, verInventario }: { onSuccess?: (p: Produ
             </p>
           )}
 
-          <button type="submit" disabled={guardando || subida.fase === 'subiendo'} className="mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[15px] font-bold text-on-primary shadow-md disabled:opacity-60">
-            <Icon name={guardando ? 'sync' : 'save'} className={`text-[19px] ${guardando ? 'animate-spin' : ''}`} />
-            {guardando ? 'Guardando...' : subida.fase === 'subiendo' ? 'Subiendo la foto...' : 'Guardar arreglo'}
-          </button>
+          <div className="mt-1 flex flex-col-reverse gap-3 sm:flex-row">
+            <button type="button" onClick={verInventario} disabled={guardando} className="min-h-12 rounded-xl bg-surface-container-high px-5 text-[15px] font-bold text-on-surface disabled:opacity-60 sm:w-40">
+              Cancelar
+            </button>
+            <button type="submit" disabled={guardando || subida.fase === 'subiendo'} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[15px] font-bold text-on-primary shadow-md disabled:opacity-60">
+              <Icon name={guardando ? 'sync' : 'save'} className={`text-[19px] ${guardando ? 'animate-spin' : ''}`} />
+              {guardando ? 'Guardando...' : subida.fase === 'subiendo' ? 'Subiendo la foto...' : 'Guardar arreglo'}
+            </button>
+          </div>
         </section>
       </div>
     </form>

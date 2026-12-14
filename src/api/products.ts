@@ -170,6 +170,46 @@ export async function createProducto(body: CrearProductoRequest): Promise<Produc
   return asProducto(payload)
 }
 
+/** Edición completa desde el formulario: PUT /api/products/<id> con los mismos campos del alta. */
+export async function editarProducto(id: string, body: CrearProductoRequest): Promise<Producto> {
+  if (USE_MOCKS) {
+    const desglose = vistaPreviaIva(body.precioSinIva)
+    if (!desglose) throw new Error('Escribe el precio sin IVA con hasta 2 decimales.')
+    const agotado = body.estado === 'agotado' || body.stock === 0
+    const local = actualizarProductoCatalogo(id, {
+      nombre: body.nombre,
+      descripcion: body.descripcion ?? '',
+      ocasion: body.ocasion,
+      piezas: body.piezas,
+      stock: agotado ? 0 : (body.stock ?? 1),
+      image_url: body.image_url,
+      estado: agotado ? 'agotado' : 'activo',
+      badge: agotado ? 'Agotado' : undefined,
+      precioUnitario: Number(desglose.total),
+      montoAnticipo: Number((Number(desglose.total) / 2).toFixed(2)),
+      esTemporada: Boolean(body.esTemporada),
+      precioSinIva: desglose.neto,
+      ivaMonto: desglose.iva,
+      precioFinal: desglose.total,
+    })
+    if (!local) throw new Error('Producto no encontrado.')
+    return local
+  }
+  const payload = await api.put<Record<string, unknown>>(`/products/${encodeURIComponent(id)}`, {
+    nombre: body.nombre,
+    descripcion: body.descripcion,
+    price_net: body.precioSinIva,
+    piezas: body.piezas,
+    ocasion: body.ocasion,
+    image_url: body.image_url,
+    is_seasonal: body.esTemporada ?? false,
+    estado: body.estado,
+    stock: body.stock,
+  })
+  window.dispatchEvent(new Event('catalogo-updated'))
+  return asProducto(payload)
+}
+
 /** Avance de la subida: 0 a 100, o null mientras el navegador aún no lo sabe. */
 export type AlProgreso = (porcentaje: number | null) => void
 

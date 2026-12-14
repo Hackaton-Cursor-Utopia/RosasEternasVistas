@@ -1,11 +1,9 @@
 import { api, ApiError } from './client'
-import { cabeceraIdempotencia, claveReutilizable, liberarClave } from '../lib/idempotencia'
 import { USE_MOCKS } from '../lib/env'
 import { formatMxn } from '../lib/format'
 import {
   obtenerPedidosLocales,
   cambiarEstadoPedido,
-  liquidarSaldoPedido,
   type PedidoGuardado,
 } from '../lib/ordersStorage'
 
@@ -103,26 +101,4 @@ export async function updateEstadoPedido(
   )
   window.dispatchEvent(new Event('pedidos-updated'))
   return { pedido: res.pedido, cobroSaldo: res.cobroSaldo ?? null }
-}
-
-/** Registra el saldo como pago MANUAL (efectivo o transferencia). No es un cobro CoDi. */
-export async function liquidarSaldoPedidoApi(
-  folio: string,
-  metodo: 'efectivo' | 'transferencia',
-): Promise<PedidoGuardado> {
-  if (USE_MOCKS) {
-    const local = liquidarSaldoPedido(folio)
-    if (!local) throw new Error('Pedido no encontrado.')
-    return local
-  }
-  const ambito = `liquidar-${folio}`
-  const cuerpo = { metodo }
-  const res = await api.post<{ ok: boolean; pedido: PedidoGuardado }>(
-    `/pedidos/${encodeURIComponent(folio)}/liquidar`,
-    cuerpo,
-    { headers: cabeceraIdempotencia(claveReutilizable(ambito, cuerpo)) },
-  )
-  liberarClave(ambito)
-  window.dispatchEvent(new Event('pedidos-updated'))
-  return res.pedido
 }

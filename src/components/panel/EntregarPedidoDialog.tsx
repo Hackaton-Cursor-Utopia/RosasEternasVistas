@@ -27,8 +27,8 @@ export function EntregarPedidoDialog({ pedido, onConfirmar, onCerrar }: Props) {
   const [resultado, setResultado] = useState<{ cobro: CobroSaldoAuto | null } | null>(null)
 
   const pideCodigo = pedido.requiereCodigoEntrega === true
-  // Pedido de la tienda con anticipo: al entregarlo el servidor manda el cobro CoDi del resto.
-  const cobraSaldo = !pedido.tipoVenta && pedido.saldoRestante > 0 && (pedido.montoPagado ?? pedido.pagadoHoy) > 0
+  // Pedido con anticipo (tienda o panel): al entregarlo el servidor manda el cobro CoDi del resto.
+  const cobraSaldo = Boolean(pedido.clienteTelefono) && pedido.saldoRestante > 0 && (pedido.montoPagado ?? pedido.pagadoHoy) > 0
   const motivoLimpio = motivo.trim()
   const listo = !pideCodigo || (sinCodigo ? motivoLimpio.length >= 5 && motivoLimpio.length <= 300 : /^[0-9]{4}$/.test(codigo))
 

@@ -365,8 +365,11 @@ export function simularPagoDemo(folio: string): void {
     )
     guardar(lista)
     if (!completo) return
+    // Venta de mostrador "se lo lleva ahora": al liquidarse queda vendida y entregada.
+    if (buscarPedidoLocal(folio)?.tipoVenta === 'existencia') venta.order_status = 'Entregado'
   }
-  liquidarSaldoPedido(folio)
+  const liquidado = liquidarSaldoPedido(folio)
+  if (liquidado?.tipoVenta === 'existencia' && liquidado.canal !== 'tienda') actualizarPedidoLocal(folio, { estado: 'entregado' })
 }
 
 /** "Cobrar saldo" o "Cobrar otro monto" de un cliente: deja un cobro pendiente sin QR (no hay dinero en la demostración). */

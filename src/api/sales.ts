@@ -19,7 +19,7 @@ export interface NuevaVenta {
   delivery?: EntregaVenta
   expected_total?: string
   notes?: string
-  /** Venta de vitrina que se entrega al pagarse: el servidor la pasa a "Listo". */
+  /** Venta de vitrina que se lleva ahora: solo pago completo; al pagarse queda "Entregado". */
   immediate_delivery?: boolean
 }
 

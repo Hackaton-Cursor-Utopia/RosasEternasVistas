@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { Modal } from '../ui/Modal'
+import { registrarVentaOtroMedio } from '../../api/ventaRapida'
 import { Cargando, ErrorBloque, Vacio } from '../ui/Estados'
 import { actualizarProducto, fetchProductos, type CambiosProducto } from '../../api/products'
 import { fetchCatalogos } from '../../api/catalogos'
@@ -17,10 +19,10 @@ const sinExistencias = (p: Producto) => p.estado === 'inactivo' || p.estado === 
 /** Quita acentos y mayúsculas para que "cafe" encuentre "Café". */
 const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-type Props = { onAgregar?: () => void }
+type Props = { onAgregar?: () => void; onEditar?: (p: Producto) => void }
 
 /** Inventario: foto, nombre, precio con IVA, stock y etiqueta de temporada, con buscador y filtros. */
-export function Inventario({ onAgregar }: Props) {
+export function Inventario({ onAgregar, onEditar }: Props) {
   const { dato: lista, error: errorCarga, refrescar } = useListaViva('inventario', fetchProductos, 60000)
   const { dato: catalogos } = useConsulta('inventario-ocasiones', fetchCatalogos, () => null)
   // Los nombres de las ocasiones son un adorno: si fallan, se muestra la clave.
@@ -30,6 +32,9 @@ export function Inventario({ onAgregar }: Props) {
   const [temporada, setTemporada] = useState<FiltroTemporada>('todas')
   const [aviso, setAviso] = useState<string | null>(null)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
+  const [vendiendo, setVendiendo] = useState<Producto | null>(null)
+  const [errorVenta, setErrorVenta] = useState<string | null>(null)
+  const [registrando, setRegistrando] = useState(false)
   const idBusqueda = useId()
   const idTemporada = useId()
 
@@ -72,6 +77,29 @@ export function Inventario({ onAgregar }: Props) {
     const nuevo = Number(texto)
     if (texto === '' || !Number.isInteger(nuevo) || nuevo < 0 || nuevo === p.stock) return
     void guardar(p.id, { stock: nuevo }, `Existencias de "${p.nombre}": ${nuevo}.`)
+  }
+
+  const cerrarVenta = () => {
+    if (registrando) return
+    setVendiendo(null)
+    setErrorVenta(null)
+  }
+
+  const confirmarVenta = async () => {
+    if (!vendiendo || registrando) return
+    setRegistrando(true)
+    setErrorVenta(null)
+    try {
+      await registrarVentaOtroMedio(vendiendo.id)
+      setVendiendo(null)
+      refrescar()
+      setAviso('Venta registrada')
+      setTimeout(() => setAviso(null), 3500)
+    } catch (err) {
+      setErrorVenta(mensajeError(err, 'No se pudo registrar la venta. Inténtalo de nuevo.'))
+    } finally {
+      setRegistrando(false)
+    }
   }
 
   const visibles = useMemo(() => {
@@ -207,17 +235,40 @@ export function Inventario({ onAgregar }: Props) {
                   ocasion={etiquetasOcasion[p.ocasion] ?? ''}
                   onStock={(texto) => cambiarStock(p, texto)}
                   onAlternar={() => alternarAgotado(p)}
+                  onEditar={onEditar ? () => onEditar(p) : undefined}
+                  onVender={() => setVendiendo(p)}
                 />
               ))}
             </ul>
           )}
         </>
       )}
+      {vendiendo && (
+        <Modal onClose={cerrarVenta} labelledBy="venta-otro-medio-titulo" className="items-center justify-center p-4 backdrop:bg-black/50">
+          <div className="flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl bg-surface-container-lowest p-5 shadow-xl">
+            <h2 id="venta-otro-medio-titulo" className="font-headline text-lg font-bold text-on-surface">
+              ¿Registrar la venta de {vendiendo.nombre}?
+            </h2>
+            <p className="text-[13px] text-on-surface-variant">
+              Se registra como pagada por otro medio (no CoDi) y baja 1 pieza del inventario.
+            </p>
+            {errorVenta && <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-bold text-on-error-container">{errorVenta}</p>}
+            <div className="flex gap-3">
+              <button type="button" onClick={cerrarVenta} disabled={registrando} className="min-h-12 flex-1 rounded-xl bg-surface-container-high text-[13px] font-bold disabled:opacity-60">
+                Cancelar
+              </button>
+              <button type="button" onClick={() => void confirmarVenta()} disabled={registrando} className="min-h-12 flex-1 rounded-xl bg-primary text-[13px] font-bold text-on-primary disabled:opacity-60">
+                {registrando ? 'Registrando...' : 'Sí, registrar venta'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </section>
   )
 }
 
-function TarjetaArreglo({ p, ocasion, onStock, onAlternar }: { p: Producto; ocasion: string; onStock: (texto: string) => void; onAlternar: () => void }) {
+function TarjetaArreglo({ p, ocasion, onStock, onAlternar, onEditar, onVender }: { p: Producto; ocasion: string; onStock: (texto: string) => void; onAlternar: () => void; onEditar?: () => void; onVender: () => void }) {
   const inactivo = p.estado === 'inactivo'
   const agotado = sinExistencias(p)
   const idStock = useId()
@@ -296,6 +347,20 @@ function TarjetaArreglo({ p, ocasion, onStock, onAlternar }: { p: Producto; ocas
           <Icon name={agotado ? 'check_circle' : 'do_not_disturb_on'} className="text-[15px]" />
           {agotado ? 'Marcar disponible' : 'Marcar sin stock'}
         </button>
+        <div className="flex w-full flex-wrap gap-2">
+          {onEditar && (
+            <button type="button" onClick={onEditar} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-secondary-container px-3.5 text-[12px] font-bold text-on-secondary-container">
+              <Icon name="edit" className="text-[15px]" />
+              Editar
+            </button>
+          )}
+          {!agotado && p.stock > 0 && (
+            <button type="button" onClick={onVender} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-container-high px-3.5 text-[12px] font-bold text-on-surface">
+              <Icon name="point_of_sale" className="text-[15px]" />
+              Lo vendí por otro medio
+            </button>
+          )}
+        </div>
       </div>
     </li>
   )

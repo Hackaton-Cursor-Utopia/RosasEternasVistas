@@ -5,15 +5,16 @@ import { CobroVentaModal } from './CobroVentaModal'
 import { fetchProductos } from '../../api/products'
 import { crearVenta, type NuevaVenta } from '../../api/sales'
 import { buscarClientes, type ClienteBasico } from '../../api/clientes'
-import { isApiError, mensajeError, pushPudoLlegar, segundosDeEspera } from '../../api/client'
+import { isApiError, mensajeError } from '../../api/client'
 import { useCotizacion } from '../../hooks/useCotizacion'
-import { useEspera } from '../../hooks/useEspera'
 import { useClaveIntento } from '../../lib/idempotencia'
 import { EntregaVentaForm } from './EntregaVentaForm'
+import { PlanPagoVenta } from './PlanPagoVenta'
+import { usePlanPago } from '../../hooks/usePlanPago'
 import { ENTREGA_VACIA, entregaParaVenta, validarEntrega, type DatosEntrega } from '../../lib/entregaVenta'
 import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
 import { vistaPreviaIva } from '../../lib/iva'
-import type { Producto, RenglonVenta } from '../../types/models'
+import type { Producto, RenglonVenta, Venta } from '../../types/models'
 
 type Linea = {
   clave: string
@@ -25,15 +26,9 @@ type Linea = {
   nota: string
 }
 
-type Anticipo = '30' | '50' | 'otro'
-
 const BTN = 'flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
 const CAMPO = 'min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-base md:text-[14px] ring-1 ring-surface-variant/70'
 const ROTULO = 'text-[11px] font-bold uppercase tracking-wider text-on-surface-variant'
-
-/** En centavos enteros para no arrastrar errores de punto flotante. */
-const centavos = (v: string | number) => Math.round(Number(v) * 100)
-const pesosDe = (c: number) => (c / 100).toFixed(2)
 
 function Interruptor({ id, activo, onCambiar, texto, ayuda }: { id: string; activo: boolean; onCambiar: (v: boolean) => void; texto: string; ayuda?: string }) {
   return (
@@ -58,25 +53,22 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
   const [exPrecio, setExPrecio] = useState('')
   const [errorExpress, setErrorExpress] = useState<string | null>(null)
   const [carrito, setCarrito] = useState<Linea[]>([])
-  const [modalidad, setModalidad] = useState<'full' | 'deposit'>('full')
-  const [anticipo, setAnticipo] = useState<Anticipo>('30')
-  const [otroMonto, setOtroMonto] = useState('')
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [sugerencias, setSugerencias] = useState<ClienteBasico[]>([])
   const [clienteExistente, setClienteExistente] = useState(false)
-  const [enviando, setEnviando] = useState<'qr' | 'push' | 'none' | null>(null)
+  const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [duda, setDuda] = useState(false)
-  const [registrada, setRegistrada] = useState<{ id: number; folio: string; cobroId: number | null } | null>(null)
+  const [registrada, setRegistrada] = useState<{ id: number; folio: string; cobroId: number | null; inmediata: boolean } | null>(null)
+  const [ventaViva, setVentaViva] = useState<Venta | null>(null)
+  const [nota, setNota] = useState<string | null>(null)
   const [mostrarCobro, setMostrarCobro] = useState(false)
   const [entrega, setEntrega] = useState<DatosEntrega>(ENTREGA_VACIA)
   const [faltantes, setFaltantes] = useState(false)
   const enCurso = useRef(false)
   const consecutivo = useRef(0)
   const intento = useClaveIntento()
-  const espera = useEspera()
-  const ids = { buscar: useId(), express: useId(), guardar: useId(), exNombre: useId(), exPrecio: useId(), exDesglose: useId(), nombre: useId(), tel: useId(), otro: useId(), grupo: useId() }
+  const ids = { buscar: useId(), express: useId(), guardar: useId(), exNombre: useId(), exPrecio: useId(), exDesglose: useId(), nombre: useId(), tel: useId() }
 
   const cargarInventario = useCallback(() => {
     fetchProductos().then(
@@ -144,19 +136,9 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
   )
   const { cotizacion, error: errorCotizacion, cargando: cotizando, recargar: recotizar } = useCotizacion(renglones.length ? renglones : null, entrega.modo === 'domicilio' ? 'delivery' : 'pickup')
 
-  // --- Anticipo: vista previa a partir del total del servidor (el servidor confirma al cobrar) ---
-  const totalC = cotizacion ? centavos(cotizacion.total) : null
-  // 30 % y 50 %: el monto lo calcula el servidor; solo "otro monto" se resta aquí para mostrar el saldo.
-  const opcionServidor = cotizacion?.deposit_options?.find((o) => String(o.percent) === anticipo)
-  const anticipoC =
-    totalC === null
-      ? null
-      : anticipo === 'otro'
-        ? centavos(otroMonto || 0)
-        : opcionServidor
-          ? centavos(opcionServidor.amount)
-          : null
-  const anticipoValido = anticipoC !== null && totalC !== null && anticipoC > 0 && anticipoC < totalC
+  // Con "se lo lleva ahora" solo hay pago completo; el anticipo es para entregas posteriores.
+  const plan = usePlanPago(cotizacion, entrega.modo === 'ahora')
+  const { modalidad } = plan
 
   // --- Cliente: autocompletar ---
   useEffect(() => {
@@ -183,9 +165,9 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
   }
 
   // --- Registrar ---
-  const registrar = async (cobrar: 'qr' | 'push' | 'none') => {
+  const registrar = async () => {
     setError(null)
-    setDuda(false)
+    setNota(null)
     if (!cotizacion || carrito.length === 0) return setError('Agrega al menos un arreglo al carrito.')
     const tel = telefono10(telefono)
     const nom = nombre.trim()
@@ -193,9 +175,8 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
     if (Boolean(nom) !== Boolean(tel)) return setError('Para guardar al cliente se necesitan su nombre y su teléfono de 10 dígitos (o deja ambos vacíos).')
     if (modalidad === 'deposit') {
       if (!tel) return setError('Un anticipo necesita el nombre y el teléfono del cliente.')
-      if (!anticipoValido) return setError('El anticipo debe ser mayor a $0 y menor al total.')
+      if (!plan.anticipoValido) return setError('El anticipo debe ser mayor a $0 y menor al total.')
     }
-    if (cobrar === 'push' && !tel) return setError('Para enviar la notificación se necesita el teléfono del cliente.')
     if (entrega.modo !== 'ahora' && !tel) return setError('Para entregar después se necesitan el nombre y el teléfono del cliente.')
     const faltaEntrega = validarEntrega(entrega)
     if (faltaEntrega) {
@@ -207,42 +188,36 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
     const body: NuevaVenta = {
       channel: hayExpress ? 'express' : 'pos',
       payment_plan: modalidad,
-      deposit:
-        modalidad === 'deposit'
-          ? anticipo === 'otro'
-            ? { type: 'amount', value: Number(pesosDe(anticipoC ?? 0)) }
-            : { type: 'percent', value: Number(anticipo) }
-          : undefined,
+      deposit: plan.deposito,
       items: carrito.map((l, i) => ({ ...renglones[i], description: l.nota.trim() || undefined })),
       customer: tel ? { name: nom, phone: tel } : undefined,
-      charge: { method: cobrar },
+      charge: { method: 'qr' },
       delivery: entregaParaVenta(entrega),
       expected_total: cotizacion.total,
-      // Todo del inventario y entregado en mostrador: el servidor lo pasa a "Listo" al liquidarse.
+      // Todo del inventario y se lo lleva ahora (siempre pago completo): al pagarse queda "Entregado".
       immediate_delivery: hayExpress || entrega.modo !== 'ahora' ? undefined : true,
     }
 
     if (enCurso.current) return
     enCurso.current = true
-    setEnviando(cobrar)
+    setEnviando(true)
     try {
       const res = await crearVenta(body, intento.obtener(body))
       intento.soltar()
-      setRegistrada({ id: res.sale.id, folio: res.sale.folio, cobroId: res.payment?.id ?? null })
-      setMostrarCobro(cobrar !== 'none')
+      setRegistrada({ id: res.sale.id, folio: res.sale.folio, cobroId: res.payment?.id ?? null, inmediata: body.immediate_delivery === true })
+      setVentaViva(res.sale)
+      setMostrarCobro(true)
       window.dispatchEvent(new Event('pedidos-updated'))
       cargarInventario()
     } catch (err) {
-      if (cobrar === 'push') espera.iniciar(segundosDeEspera(err))
-      if (pushPudoLlegar(err)) setDuda(true)
-      else setError(mensajeError(err, 'No se pudo registrar la venta.'))
+      setError(mensajeError(err, 'No se pudo registrar la venta.'))
       if (isApiError(err) && (err.code === 'PRICE_CHANGED' || err.code === 'OUT_OF_STOCK')) {
         recotizar()
         cargarInventario()
       }
     } finally {
       enCurso.current = false
-      setEnviando(null)
+      setEnviando(false)
     }
   }
 
@@ -256,12 +231,21 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
     setSugerencias([])
     setEntrega(ENTREGA_VACIA)
     setFaltantes(false)
-    setModalidad('full')
-    setAnticipo('30')
-    setOtroMonto('')
+    plan.reiniciar()
     setError(null)
-    setDuda(false)
+    setVentaViva(null)
     cargarInventario()
+  }
+
+  // Estado de la venta según el modal de cobro. Sin pago, la venta se cancela y el carrito queda para reintentar.
+  const alActualizarVenta = (v: Venta) => {
+    setVentaViva(v)
+    if (v.status === 'cancelled' && !v.payments.some((p) => p.status === 'paid')) {
+      setRegistrada(null)
+      setMostrarCobro(false)
+      setNota('No se registró la venta porque no se pagó.')
+      cargarInventario()
+    }
   }
 
   const bloqueado = registrada !== null
@@ -400,55 +384,7 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
 
         <fieldset disabled={bloqueado} className="flex flex-col gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-4">
           <legend className="px-1 font-headline text-lg font-bold">Cómo paga el cliente</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['full', 'Pago completo'],
-                ['deposit', 'Anticipo'],
-              ] as const
-            ).map(([valor, texto]) => (
-              <label key={valor} className={`flex min-h-12 cursor-pointer items-center justify-center rounded-xl px-2 text-[13px] font-bold ring-1 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${modalidad === valor ? 'bg-primary text-on-primary ring-primary' : 'bg-surface-container-low ring-surface-variant'}`}>
-                <input type="radio" name={`${ids.grupo}-m`} className="sr-only" checked={modalidad === valor} onChange={() => setModalidad(valor)} />
-                {texto}
-              </label>
-            ))}
-          </div>
-
-          {modalidad === 'deposit' && (
-            <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Monto del anticipo">
-                {(
-                  [
-                    ['30', '30%'],
-                    ['50', '50%'],
-                    ['otro', 'Otro monto'],
-                  ] as const
-                ).map(([valor, texto]) => (
-                  <button key={valor} type="button" aria-pressed={anticipo === valor} onClick={() => setAnticipo(valor)} className={`min-h-12 rounded-xl px-2 text-[13px] font-bold ring-1 ${anticipo === valor ? 'bg-primary text-on-primary ring-primary' : 'bg-surface-container-low ring-surface-variant'}`}>
-                    {texto}
-                  </button>
-                ))}
-              </div>
-              {anticipo === 'otro' && (
-                <div>
-                  <label htmlFor={ids.otro} className={ROTULO}>Monto del anticipo</label>
-                  <input id={ids.otro} type="number" inputMode="decimal" min="0.01" step="0.01" value={otroMonto} onChange={(e) => setOtroMonto(e.target.value)} className={CAMPO} />
-                </div>
-              )}
-              {totalC === null ? (
-                <p className="text-[12px] text-on-surface-variant">Agrega un arreglo para ver el anticipo.</p>
-              ) : anticipoC === null ? (
-                <p role="alert" className="text-[12px] font-semibold text-on-error-container">El servidor no ofreció este anticipo. Usa "Otro monto".</p>
-              ) : anticipoValido ? (
-                <p role="status" className="rounded-xl bg-secondary-container/30 p-3 text-[13px] font-semibold">
-                  Anticipo {formatMxnExact(pesosDe(anticipoC!))} • Quedaría un saldo de <strong>{formatMxnExact(pesosDe(totalC - anticipoC!))}</strong>
-                  {anticipo === 'otro' && <span className="mt-0.5 block text-[11px] font-normal text-on-surface-variant">Saldo calculado con el total del servidor; se confirma al cobrar.</span>}
-                </p>
-              ) : (
-                <p role="alert" className="text-[12px] font-semibold text-on-error-container">El anticipo debe ser mayor a $0 y menor al total ({formatMxnExact(cotizacion!.total)}).</p>
-              )}
-            </div>
-          )}
+          <PlanPagoVenta plan={plan} />
 
           <div className="flex flex-col gap-2">
             <p className="text-[12px] font-semibold text-on-surface-variant">
@@ -479,52 +415,44 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
         </fieldset>
 
         {error && <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">{error}</p>}
-        {duda && (
-          <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12px] font-semibold text-amber-900">
-            La notificación puede haber llegado: pide al cliente que revise su celular antes de reenviar. La venta no quedó guardada.
-          </p>
-        )}
+        {nota && <p role="status" className="rounded-xl bg-surface-container p-3 text-[12px] font-semibold text-on-surface">{nota}</p>}
 
         {registrada ? (
           <div className="flex flex-col gap-2 rounded-2xl bg-emerald-50 p-4 text-emerald-950 ring-1 ring-emerald-200">
-            <p role="status" className="text-[14px] font-bold">Venta registrada • folio {registrada.folio}</p>
-            {registrada.cobroId !== null && (
+            {ventaViva && Number(ventaViva.amount_paid) > 0 ? (
+              <>
+                <p role="status" className="text-[14px] font-bold">
+                  {registrada.inmediata && ventaViva.status === 'paid' ? 'Venta registrada: pagada y entregada.' : 'Pedido registrado. Lo verás en Pedidos.'}
+                </p>
+                <p className="text-[12px]">Folio {registrada.folio}</p>
+              </>
+            ) : (
+              <p role="status" className="text-[14px] font-bold">Esperando el pago • folio {registrada.folio}</p>
+            )}
+            {!(ventaViva && Number(ventaViva.amount_paid) > 0) && registrada.cobroId !== null && (
               <button type="button" onClick={() => setMostrarCobro(true)} className={`${BTN} bg-primary text-on-primary`}>
                 <Icon name="qr_code_2" className="text-[18px]" /> Ver pantalla de cobro
               </button>
             )}
-            {onVerPedido && (
+            {onVerPedido && ventaViva && Number(ventaViva.amount_paid) > 0 && (
               <button type="button" onClick={() => onVerPedido(registrada.folio)} className={`${BTN} bg-surface-container-lowest text-primary ring-1 ring-primary`}>
                 <Icon name="menu_book" className="text-[18px]" /> Ver pedido en Pedidos
               </button>
             )}
-            <button type="button" onClick={nuevaVenta} className={`${BTN} bg-tertiary text-on-tertiary`}>
+            <button type="button" onClick={() => { setNota(null); nuevaVenta() }} className={`${BTN} bg-tertiary text-on-tertiary`}>
               <Icon name="add_shopping_cart" className="text-[18px]" /> Nueva venta
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
-            <button type="button" disabled={enviando !== null || !cotizacion} onClick={() => registrar('qr')} className={`${BTN} bg-primary text-on-primary shadow-md`}>
-              <Icon name={enviando === 'qr' ? 'sync' : 'qr_code_2'} className={`text-[18px] ${enviando === 'qr' ? 'animate-spin' : ''}`} />
-              {modalidad === 'deposit' ? 'Cobrar anticipo con QR' : 'Cobrar con QR'}
-            </button>
-            {telefono10(telefono) && (
-              <button type="button" disabled={enviando !== null || !cotizacion || espera.segundos > 0} onClick={() => registrar('push')} className={`${BTN} bg-surface-container-high text-on-surface`}>
-                <Icon name="send_to_mobile" className="text-[18px]" />
-                {espera.segundos > 0 ? `Espera ${espera.texto} para notificar` : 'Enviar notificación al celular'}
-              </button>
-            )}
-            {modalidad === 'full' && (
-              <button type="button" disabled={enviando !== null || !cotizacion} onClick={() => registrar('none')} className={`${BTN} bg-surface-container text-on-surface`}>
-                Registrar sin cobrar todavía
-              </button>
-            )}
-          </div>
+          <button type="button" disabled={enviando || !cotizacion} onClick={() => registrar()} className={`${BTN} bg-primary text-on-primary shadow-md`}>
+            <Icon name={enviando ? 'sync' : 'qr_code_2'} className={`text-[18px] ${enviando ? 'animate-spin' : ''}`} />
+            {modalidad === 'deposit' ? 'Cobrar anticipo con QR' : 'Cobrar con QR'}
+          </button>
         )}
       </div>
 
       {registrada && mostrarCobro && (
-        <CobroVentaModal ventaId={registrada.id} cobroId={registrada.cobroId} onClose={() => setMostrarCobro(false)} onNuevaVenta={nuevaVenta} />
+        <CobroVentaModal ventaId={registrada.id} cobroId={registrada.cobroId} onClose={() => setMostrarCobro(false)} onNuevaVenta={nuevaVenta} cancelarSiNoSePaga onVentaActualizada={alActualizarVenta} />
       )}
     </div>
   )

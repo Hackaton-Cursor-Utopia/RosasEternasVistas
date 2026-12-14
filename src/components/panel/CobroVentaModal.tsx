@@ -5,7 +5,7 @@ import { Cargando, ErrorBloque } from '../ui/Estados'
 import { CobroPanel } from '../orders/CobroPanel'
 import { CancelarVenta } from './CancelarVenta'
 import { RevisionPagos } from './RevisionPagos'
-import { consultarVenta, crearCobro, datosParaImprimirQr, type DatosImpresionQr, type NuevoCobro } from '../../api/sales'
+import { cancelarVenta, consultarVenta, crearCobro, datosParaImprimirQr, type DatosImpresionQr, type NuevoCobro } from '../../api/sales'
 import { useClaveIntento } from '../../lib/idempotencia'
 import { QrParaImprimir } from './QrParaImprimir'
 import { mensajeError, pushPudoLlegar, segundosDeEspera } from '../../api/client'
@@ -16,6 +16,7 @@ import { estadoCobroVenta } from '../../lib/estadoCobro'
 import { activarSonido, sonarAlerta, sonidoDisponible, useSonidoListo, vibrar } from '../../lib/sonido'
 import { simularPagoDemo } from '../../mocks/ventas.mock'
 import { useConsulta } from '../../hooks/useConsulta'
+import type { Venta } from '../../types/models'
 
 type CobroVentaModalProps = {
   ventaId: number
@@ -23,7 +24,18 @@ type CobroVentaModalProps = {
   cobroId?: number | null
   onClose: () => void
   onNuevaVenta?: () => void
+  /**
+   * Venta nueva del panel: al cerrar (o vencer el cobro) sin que se haya pagado nada,
+   * se cancela en silencio. No usar para cobrar el saldo de un pedido existente.
+   */
+  cancelarSiNoSePaga?: boolean
+  /** Avisa de cada estado conocido de la venta (incluida la cancelación silenciosa). */
+  onVentaActualizada?: (venta: Venta) => void
 }
+
+/** Sin nada pagado ni en revisión: la venta no debe quedar registrada. */
+const sinPagoAlguno = (v: Venta) =>
+  v.status === 'pending' && Number(v.amount_paid) === 0 && v.payment_status !== 'revisar' && !v.payments.some((p) => p.status === 'paid')
 
 const BOTON =
   'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
@@ -34,6 +46,8 @@ export function CobroVentaModal({
   cobroId,
   onClose,
   onNuevaVenta,
+  cancelarSiNoSePaga = false,
+  onVentaActualizada,
 }: CobroVentaModalProps) {
   const [elegido, setElegido] = useState<number | null>(cobroId ?? null)
   const [ocupado, setOcupado] = useState(false)
@@ -59,6 +73,49 @@ export function CobroVentaModal({
   const estado = venta ? estadoCobroVenta(venta, cobro) : null
 
   useEffect(() => marcarCobroAbierto(), [])
+
+  const avisar = useRef(onVentaActualizada)
+  useEffect(() => {
+    avisar.current = onVentaActualizada
+  })
+  useEffect(() => {
+    if (venta) avisar.current?.(venta)
+  }, [venta])
+
+  // Cancela en silencio si no se pagó nada. Devuelve true si la venta quedó cancelada.
+  const cancelando = useRef(false)
+  const cancelarSinPago = async (): Promise<boolean> => {
+    if (!cancelarSiNoSePaga || cancelando.current) return false
+    cancelando.current = true
+    try {
+      // Se consulta de nuevo: el pago pudo llegar justo antes de cerrar.
+      const actual = await consultarVenta(ventaId).catch(() => venta ?? null)
+      if (!actual || !sinPagoAlguno(actual)) {
+        cancelando.current = false
+        return false
+      }
+      await cancelarVenta(ventaId, 'Cobro no completado: se cerró sin pagar').catch(() => undefined)
+      avisar.current?.({ ...actual, status: 'cancelled' })
+      return true
+    } finally {
+      cancelando.current = false
+    }
+  }
+
+  const cerrar = async () => {
+    await cancelarSinPago()
+    onClose()
+  }
+  const nuevaVenta = async () => {
+    await cancelarSinPago()
+    onNuevaVenta?.()
+  }
+
+  // El cobro venció sin pagarse: la venta no se queda registrada.
+  useEffect(() => {
+    if (estado === 'vencido' && cancelarSiNoSePaga && venta && sinPagoAlguno(venta)) void cerrar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado])
 
   const sonidoListo = useSonidoListo()
 
@@ -146,7 +203,7 @@ export function CobroVentaModal({
 
   return (
     <Modal
-      onClose={onClose}
+      onClose={() => void cerrar()}
       labelledBy={titulo}
       className="items-center justify-center p-2 backdrop:bg-inverse-surface/70 backdrop:backdrop-blur-sm sm:p-4"
     >
@@ -161,7 +218,7 @@ export function CobroVentaModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void cerrar()}
             aria-label="Cerrar pantalla de cobro"
             className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container text-on-surface-variant hover:bg-surface-variant active:scale-95"
           >
@@ -284,11 +341,11 @@ export function CobroVentaModal({
         </div>
 
         <div className="flex shrink-0 gap-2 border-t border-surface-variant/40 px-4 py-2">
-          <button type="button" onClick={onClose} className={`${BOTON} bg-surface-container text-on-surface`}>
+          <button type="button" onClick={() => void cerrar()} className={`${BOTON} bg-surface-container text-on-surface`}>
             Cerrar
           </button>
           {onNuevaVenta && (
-            <button type="button" onClick={onNuevaVenta} className={`${BOTON} bg-tertiary text-on-tertiary`}>
+            <button type="button" onClick={() => void nuevaVenta()} className={`${BOTON} bg-tertiary text-on-tertiary`}>
               <Icon name="add_shopping_cart" className="text-[18px]" />
               Nueva venta
             </button>

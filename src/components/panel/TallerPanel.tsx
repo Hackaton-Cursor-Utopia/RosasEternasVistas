@@ -4,6 +4,8 @@ import { Cargando, ErrorBloque } from '../ui/Estados'
 import { BouquetCanvas } from '../canvas/BouquetCanvas'
 import { CobroVentaModal } from './CobroVentaModal'
 import { EntregaVentaForm } from './EntregaVentaForm'
+import { PlanPagoVenta } from './PlanPagoVenta'
+import { usePlanPago } from '../../hooks/usePlanPago'
 import { ENTREGA_VACIA, entregaParaVenta, validarEntrega, type DatosEntrega } from '../../lib/entregaVenta'
 import { opcionesActivas, type ItemCatalogo } from '../../api/catalogos'
 import { crearVenta, type NuevaVenta } from '../../api/sales'
@@ -12,7 +14,7 @@ import { useCatalogos } from '../../hooks/useCatalogos'
 import { useCotizacion } from '../../hooks/useCotizacion'
 import { useClaveIntento } from '../../lib/idempotencia'
 import { formatMxn, formatMxnExact, telefono10 } from '../../lib/format'
-import type { RenglonVenta } from '../../types/models'
+import type { RenglonVenta, Venta } from '../../types/models'
 
 /*
  * Taller 3D de Miguel: el mismo configurador que usan las clientas en /personalizar,
@@ -93,9 +95,11 @@ export function TallerPanel({ onVerPedido }: { onVerPedido?: (folio: string) => 
   const [entrega, setEntrega] = useState<DatosEntrega>({ ...ENTREGA_VACIA, modo: 'local' })
   const [faltantes, setFaltantes] = useState(false)
 
-  const [enviando, setEnviando] = useState<'qr' | 'none' | null>(null)
+  const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [registrada, setRegistrada] = useState<{ id: number; folio: string; cobroId: number | null } | null>(null)
+  const [ventaViva, setVentaViva] = useState<Venta | null>(null)
+  const [avisoSinPago, setAvisoSinPago] = useState<string | null>(null)
   const [mostrarCobro, setMostrarCobro] = useState(false)
   const enCurso = useRef(false)
   const intento = useClaveIntento()
@@ -162,12 +166,17 @@ export function TallerPanel({ onVerPedido }: { onVerPedido?: (folio: string) => 
     : null
   const { cotizacion, error: errorCotizacion, recargar: recotizar } = useCotizacion(renglon ? [renglon] : null, entrega.modo === 'domicilio' ? 'delivery' : 'pickup')
 
-  const registrar = async (cobrar: 'qr' | 'none') => {
+  // El Taller siempre entrega después (sin "se lo lleva ahora"): se puede pagar completo o con anticipo.
+  const plan = usePlanPago(cotizacion, false)
+
+  const registrar = async () => {
     setError(null)
+    setAvisoSinPago(null)
     if (!cotizacion || !renglon) return setError('Espera a que se calcule el total.')
     const nom = nombre.trim()
     const tel = telefono10(telefono)
     if (!nom || !tel) return setError('Escribe el nombre y el teléfono de 10 dígitos del cliente.')
+    if (plan.modalidad === 'deposit' && !plan.anticipoValido) return setError('El anticipo debe ser mayor a $0 y menor al total.')
     const falta = validarEntrega(entrega)
     if (falta) {
       setFaltantes(true)
@@ -175,21 +184,23 @@ export function TallerPanel({ onVerPedido }: { onVerPedido?: (folio: string) => 
     }
     const body: NuevaVenta = {
       channel: 'pos',
-      payment_plan: 'full',
+      payment_plan: plan.modalidad,
+      deposit: plan.deposito,
       items: [renglon],
       customer: { name: nom, phone: tel },
-      charge: { method: cobrar },
+      charge: { method: 'qr' },
       delivery: entregaParaVenta(entrega),
       expected_total: cotizacion.total,
     }
     if (enCurso.current) return
     enCurso.current = true
-    setEnviando(cobrar)
+    setEnviando(true)
     try {
       const res = await crearVenta(body, intento.obtener(body))
       intento.soltar()
       setRegistrada({ id: res.sale.id, folio: res.sale.folio, cobroId: res.payment?.id ?? null })
-      setMostrarCobro(cobrar !== 'none')
+      setVentaViva(res.sale)
+      setMostrarCobro(true)
       window.dispatchEvent(new Event('pedidos-updated'))
     } catch (err) {
       setError(mensajeError(err, 'No se pudo registrar la venta.'))
@@ -198,7 +209,7 @@ export function TallerPanel({ onVerPedido }: { onVerPedido?: (folio: string) => 
       if (isApiError(err) && err.code === 'SLOT_TAKEN') setEntrega((e) => ({ ...e, horario: null }))
     } finally {
       enCurso.current = false
-      setEnviando(null)
+      setEnviando(false)
     }
   }
 
@@ -214,6 +225,18 @@ export function TallerPanel({ onVerPedido }: { onVerPedido?: (folio: string) => 
     setDe('')
     setMensaje('')
     setError(null)
+    setVentaViva(null)
+    plan.reiniciar()
+  }
+
+  // Estado de la venta según el modal de cobro. Sin pago, la venta se cancela y el ramo queda para reintentar.
+  const alActualizarVenta = (v: Venta) => {
+    setVentaViva(v)
+    if (v.status === 'cancelled' && !v.payments.some((p) => p.status === 'paid')) {
+      setRegistrada(null)
+      setMostrarCobro(false)
+      setAvisoSinPago('No se registró la venta porque no se pagó.')
+    }
   }
 
   if (!catalogos) {
@@ -373,42 +396,51 @@ export function TallerPanel({ onVerPedido }: { onVerPedido?: (folio: string) => 
           </section>
 
           <EntregaVentaForm valor={entrega} onCambio={setEntrega} porEncargo sinAhora deshabilitado={bloqueado} mostrarFaltantes={faltantes} />
+
+          <section className={SECCION}>
+            <h3 className="font-headline text-lg font-bold">Cómo paga el cliente</h3>
+            <PlanPagoVenta plan={plan} />
+          </section>
         </fieldset>
 
         {error && <p role="alert" className="rounded-xl bg-error-container p-3 text-[12px] font-semibold text-on-error-container">{error}</p>}
 
+        {avisoSinPago && <p role="status" className="rounded-xl bg-surface-container p-3 text-[12px] font-semibold text-on-surface">{avisoSinPago}</p>}
+
         {registrada ? (
           <div className="flex flex-col gap-2 rounded-2xl bg-emerald-50 p-4 text-emerald-950 ring-1 ring-emerald-200">
-            <p role="status" className="text-[14px] font-bold">Encargo registrado • folio {registrada.folio}</p>
-            {registrada.cobroId !== null && (
+            {ventaViva && Number(ventaViva.amount_paid) > 0 ? (
+              <>
+                <p role="status" className="text-[14px] font-bold">Pedido registrado. Lo verás en Pedidos.</p>
+                <p className="text-[12px]">Folio {registrada.folio}</p>
+              </>
+            ) : (
+              <p role="status" className="text-[14px] font-bold">Esperando el pago • folio {registrada.folio}</p>
+            )}
+            {!(ventaViva && Number(ventaViva.amount_paid) > 0) && registrada.cobroId !== null && (
               <button type="button" onClick={() => setMostrarCobro(true)} className={`${BTN} bg-primary text-on-primary`}>
                 <Icon name="qr_code_2" className="text-[18px]" /> Ver pantalla de cobro
               </button>
             )}
-            {onVerPedido && (
+            {onVerPedido && ventaViva && Number(ventaViva.amount_paid) > 0 && (
               <button type="button" onClick={() => onVerPedido(registrada.folio)} className={`${BTN} bg-surface-container-lowest text-primary ring-1 ring-primary`}>
                 <Icon name="menu_book" className="text-[18px]" /> Ver pedido en Pedidos
               </button>
             )}
-            <button type="button" onClick={otroRamo} className={`${BTN} bg-tertiary text-on-tertiary`}>
+            <button type="button" onClick={() => { setAvisoSinPago(null); otroRamo() }} className={`${BTN} bg-tertiary text-on-tertiary`}>
               <Icon name="add_shopping_cart" className="text-[18px]" /> Otro ramo
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
-            <button type="button" disabled={enviando !== null || !cotizacion} onClick={() => void registrar('qr')} className={`${BTN} bg-primary text-on-primary shadow-md`}>
-              <Icon name={enviando === 'qr' ? 'sync' : 'qr_code_2'} className={`text-[18px] ${enviando === 'qr' ? 'animate-spin' : ''}`} />
-              Cobrar con QR
-            </button>
-            <button type="button" disabled={enviando !== null || !cotizacion} onClick={() => void registrar('none')} className={`${BTN} bg-surface-container text-on-surface`}>
-              Registrar sin cobrar
-            </button>
-          </div>
+          <button type="button" disabled={enviando || !cotizacion} onClick={() => void registrar()} className={`${BTN} bg-primary text-on-primary shadow-md`}>
+            <Icon name={enviando ? 'sync' : 'qr_code_2'} className={`text-[18px] ${enviando ? 'animate-spin' : ''}`} />
+            {plan.modalidad === 'deposit' ? 'Cobrar anticipo con QR' : 'Cobrar con QR'}
+          </button>
         )}
       </div>
 
       {registrada && mostrarCobro && (
-        <CobroVentaModal ventaId={registrada.id} cobroId={registrada.cobroId} onClose={() => setMostrarCobro(false)} onNuevaVenta={otroRamo} />
+        <CobroVentaModal ventaId={registrada.id} cobroId={registrada.cobroId} onClose={() => setMostrarCobro(false)} onNuevaVenta={otroRamo} cancelarSiNoSePaga onVentaActualizada={alActualizarVenta} />
       )}
     </div>
   )
