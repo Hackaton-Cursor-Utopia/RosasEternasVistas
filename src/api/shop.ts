@@ -60,6 +60,8 @@ export interface NuevoPedidoTienda {
   payment_plan: 'full' | 'deposit'
   expected_total?: string
   notes?: string
+  /** Casilla del aviso de privacidad: el servidor rechaza el pedido sin ella. */
+  acepta_privacidad: boolean
 }
 
 export interface PedidoTiendaCreado {

@@ -13,6 +13,10 @@ pnpm lint                        # oxlint
 
 Una vez instalado, los scripts se ejecutan siempre con `pnpm <script>`.
 
+## Aviso de la demo para el jurado
+
+`src/components/ui/AvisoDemoJurado.tsx` muestra una ventana (en cada carga o recarga, no se recuerda) y una franja fija con el texto "Demo para el jurado...". Solo aparece cuando `location.hostname` es `rosas-eternas-staging.onrender.com` (`esDemoJurado()` en `src/lib/env.ts`); en producción no pinta nada. En `pnpm dev` se puede forzar con `?demo=1`. Está montado en la tienda (`App.tsx`) y en `/equipo` (`src/equipo.tsx`). Los precios en centavos del staging salen de `DataBase/sql/2026-12-13_demo_staging_centavos.sql`; el tope de cobro de staging es `PEY_MAX_AMOUNT=5.00`.
+
 ## Imágenes y la carpeta `public/`
 
 Las fotos de los productos **no** viven en el repositorio: su URL pública de R2 llega por la API (`image_url`, de la columna `imageurl` de la base). En `public/` solo quedan:

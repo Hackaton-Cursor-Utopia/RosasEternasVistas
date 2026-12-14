@@ -5,6 +5,7 @@ import { FavoritesProvider } from './context/FavoritesContext'
 import { CartProvider } from './context/CartContext'
 import { CheckoutProvider } from './context/CheckoutContext'
 import './index.css'
+import { AvisoDemoJurado } from './components/ui/AvisoDemoJurado'
 import { EquipoApp } from './pages/equipo/EquipoApp'
 
 createRoot(document.getElementById('root')!).render(
@@ -14,6 +15,7 @@ createRoot(document.getElementById('root')!).render(
         <CartProvider>
           <CheckoutProvider>
             <EquipoApp />
+            <AvisoDemoJurado />
           </CheckoutProvider>
         </CartProvider>
       </FavoritesProvider>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { MarcaPeyCodi } from '../ui/MarcaPeyCodi'
 import { Icon } from '../ui/Icon'
 import { CobroPanel } from './CobroPanel'
 import { solicitarCobroPushCodi } from '../../api/payments'
@@ -132,6 +133,8 @@ export function CobroTienda({ token, pedido, telefono, refrescar }: CobroTiendaP
           Simular pago (solo modo demostración)
         </button>
       )}
+
+      <MarcaPeyCodi className="mt-1" />
     </CobroPanel>
   )
 }

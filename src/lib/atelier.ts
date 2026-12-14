@@ -4,22 +4,15 @@ import type { Sucursal } from '../types/models'
 export const ATELIER = {
   nombre: 'Dulce Eternidad',
   whatsapp: WHATSAPP_NUMBER,
-  logoUrl:
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuBfa-yedaMixzDTETod5d_lG26ba3dK0Kjnaf55L0i0WSF6B6SmHPJ4fzc45oLit5wMvzG6OgYj76rt9EqvI4-ZFHTP3JXWxUHzQDzD4uyuVK48OhZEnTOHVuodjfJHZZEdkPeF7lD8Gi_luhtS6h3o48xLv7aGbp-FFDLO6ASoEq50ZVVa7Dng_e105jBw7ZlGLsJoH6rBla_ZjoK8tARJMQ6bO3wQzWBQMfomhDg',
+  logoUrl: '/brand/logo-dulce-eternidad.jpg',
 }
 
 export const SUCURSALES: Sucursal[] = [
   {
-    id: 'coyoacan',
-    nombre: 'Atelier Coyoacán (Matriz)',
-    direccion: 'Av. Francisco Sosa #124',
-    horario: '11:00 AM - 7:00 PM',
-  },
-  {
-    id: 'condesa',
-    nombre: 'Punto de Entrega Condesa',
-    direccion: 'Calle Amsterdam #88',
-    horario: '12:00 PM - 7:00 PM',
+    id: 'upiicsa',
+    nombre: 'Local Dulce Eternidad (UPIICSA)',
+    direccion: 'Av. Té 950, Col. Granjas México, Iztacalco, C.P. 08400',
+    horario: 'Se confirman por WhatsApp',
   },
 ]
 

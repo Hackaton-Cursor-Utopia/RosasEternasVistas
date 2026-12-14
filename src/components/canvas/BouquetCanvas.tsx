@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { BouquetSvgFallback, ExtrasOverlaySvg } from './BouquetSvgFallback'
 import { capaLocal, capaRamo } from '../../lib/imagenes'
+import { colorDeTinte, esColorBlanco } from '../../lib/tinteRamo'
 
 export interface BouquetCanvasProps {
   cantidad: 6 | 12 | 24 | 50
@@ -17,20 +18,6 @@ export interface BouquetCanvasProps {
   className?: string
   /** Catálogo `CapasRamo` del servidor (URLs de R2). */
   capas?: Array<{ clave: string; image_url?: string | null }>
-}
-
-// Función auxiliar para detectar blanco o tonos casi blancos
-function esColorBlanco(hex?: string): boolean {
-  if (!hex) return false
-  const clean = hex.trim().toLowerCase().replace('#', '')
-  return clean === 'ffffff' || clean === 'fff' || clean === 'f8fafc' || clean === 'f3f4f6' || clean === 'f5efe6'
-}
-
-// Función auxiliar para detectar tonos muy oscuros / negros
-function esColorOscuro(hex?: string): boolean {
-  if (!hex) return false
-  const clean = hex.trim().toLowerCase().replace('#', '')
-  return clean === '18181b' || clean === '1f1f1f' || clean === '000000' || clean === '1a1c1b'
 }
 
 interface BouquetLayerProps {
@@ -61,7 +48,6 @@ function BouquetLayer({
 }: BouquetLayerProps) {
   const [currentSrc, setCurrentSrc] = useState(src)
   const isWhite = esColorBlanco(color)
-  const isDark = esColorOscuro(color)
 
   useEffect(() => {
     setCurrentSrc(src)
@@ -92,45 +78,24 @@ function BouquetLayer({
         draggable={false}
       />
 
-      {/* 2. Doble teñido fotorrealista sobre el primer color (sin apagar los brillos especulares) */}
+      {/* 2. Teñido multiplicando por el color (ver lib/tinteRamo.ts): tono fiel y relieve conservado */}
       {!sinTinte && color && !isWhite && (
-        <>
-          {/* Capa A: Tono exacto sobre la imagen (mixBlendMode: 'color') */}
-          <div
-            className="absolute inset-0 w-full h-full pointer-events-none transition-all duration-300"
-            style={{
-              backgroundColor: color,
-              mixBlendMode: 'color',
-              WebkitMaskImage: `url("${mascara}")`,
-              maskImage: `url("${mascara}")`,
-              WebkitMaskSize: 'contain',
-              maskSize: 'contain',
-              WebkitMaskRepeat: 'no-repeat',
-              maskRepeat: 'no-repeat',
-              WebkitMaskPosition: 'center',
-              maskPosition: 'center',
-              opacity: isDark ? 0.95 : 0.88 * opacityMultiplier,
-            }}
-          />
-
-          {/* Capa B: Sombreado suave para dar volumen y profundidad (mixBlendMode: 'multiply') */}
-          <div
-            className="absolute inset-0 w-full h-full pointer-events-none transition-all duration-300"
-            style={{
-              backgroundColor: color,
-              mixBlendMode: 'multiply',
-              WebkitMaskImage: `url("${mascara}")`,
-              maskImage: `url("${mascara}")`,
-              WebkitMaskSize: 'contain',
-              maskSize: 'contain',
-              WebkitMaskRepeat: 'no-repeat',
-              maskRepeat: 'no-repeat',
-              WebkitMaskPosition: 'center',
-              maskPosition: 'center',
-              opacity: isDark ? 0.28 : 0.38 * opacityMultiplier,
-            }}
-          />
-        </>
+        <div
+          className="absolute inset-0 w-full h-full pointer-events-none transition-all duration-300"
+          style={{
+            backgroundColor: colorDeTinte(color),
+            mixBlendMode: 'multiply',
+            WebkitMaskImage: `url("${mascara}")`,
+            maskImage: `url("${mascara}")`,
+            WebkitMaskSize: 'contain',
+            maskSize: 'contain',
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+            WebkitMaskPosition: 'center',
+            maskPosition: 'center',
+            opacity: opacityMultiplier,
+          }}
+        />
       )}
     </div>
   )
@@ -228,7 +193,7 @@ export function BouquetCanvas({
             alt={`Pliego de Papel ${cantidad} Rosas`}
             color={papelColor1}
             zIndex={zIndexPapel}
-            opacityMultiplier={0.92}
+            opacityMultiplier={1}
             sinTinte={esColorBlanco(papelColor1)}
             onError={() => setHasError(true)}
           />

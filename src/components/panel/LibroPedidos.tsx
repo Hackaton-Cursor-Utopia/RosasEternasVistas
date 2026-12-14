@@ -70,7 +70,11 @@ export function LibroPedidos({ filtroInicial = 'todos' }: { filtroInicial?: 'tod
     if (id === 'todos') return true
     if (id === 'revision') return p.estadoPago === 'verificando'
     if (p.activo === false) return false
-    if (id === 'liquidar') return p.saldoRestante > 0
+    // Misma regla que "Cobrar saldos": hay saldo y ya se pagó algo (anticipo o pago por revisar).
+    // Un pedido sin ningún pago no es deuda: sigue en "Todos" hasta que pague.
+    if (id === 'liquidar') {
+      return p.saldoRestante > 0 && ((p.montoPagado ?? p.pagadoHoy) > 0 || p.estadoPago === 'verificando')
+    }
     return p.estado === id
   }
   const pedidosFiltrados = lista.filter((p) => cumple(p, filtro))
@@ -144,12 +148,12 @@ Hola ${pedido.clienteNombre}, ¡te confirmamos que tu pedido *${pedido.folio}* h
     }
     if (pedido.estado === 'envio') {
       return `🌸 *Dulce Eternidad Atelier CDMX*
-Hola ${pedido.clienteNombre}, ¡tu ramo *${pedido.folio}* está en ruta de entrega en auto climatizado! 🚗
-Destino: ${pedido.direccion || 'CDMX'}. Te avisaremos al aproximarse el chofer.`
+Hola ${pedido.clienteNombre}, ¡tu ramo *${pedido.folio}* está en ruta de entrega! 🚗
+Destino: ${pedido.direccion || 'CDMX'}.`
     }
     if (pedido.estado === 'listo') {
       return `🌸 *Dulce Eternidad Atelier CDMX*
-Hola ${pedido.clienteNombre}, te informamos que tu ramo *${pedido.folio}* está terminado y listo con su empaque protector en el Atelier. ✨`
+Hola ${pedido.clienteNombre}, te informamos que tu ramo *${pedido.folio}* está terminado y listo con su empaque protector. ✨`
     }
     return `🌸 *Dulce Eternidad Atelier CDMX*
 Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* está en la mesa de confección artesanal y caligrafía. ¡Va a quedar hermoso!`
@@ -311,7 +315,7 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       <span className="truncate">
                         {pedido.entrega === 'envio'
                           ? `Envío: ${pedido.direccion || 'CDMX'}`
-                          : `Pick-up: ${pedido.sucursalNombre || 'Atelier'}`}
+                          : `Pick-up: ${pedido.sucursalNombre || 'Local Dulce Eternidad (UPIICSA)'}`}
                       </span>
                     </div>
                   </div>
@@ -647,8 +651,8 @@ Hola ${pedido.clienteNombre}, te confirmamos que tu encargo *${pedido.folio}* es
                       className="text-[16px] text-primary"
                     />
                     {pedidoDetalle.entrega === 'envio'
-                      ? 'Envío en auto climatizado CDMX'
-                      : 'Recoger en mostrador / Atelier'}
+                      ? 'Envío a domicilio CDMX'
+                      : 'Recoger en el local (UPIICSA)'}
                   </p>
                   <p className="text-on-surface-variant text-[11px]">
                     Destino: {pedidoDetalle.direccion || pedidoDetalle.sucursalNombre || 'Por confirmar'}

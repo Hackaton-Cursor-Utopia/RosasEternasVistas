@@ -904,7 +904,7 @@ ${mostrarDedicatoria && dedicatoriaMensaje ? `💌 *Dedicatoria:* "${dedicatoria
                 >
                   <div className="flex items-center gap-1.5 text-[12px] font-bold">
                     <Icon name="storefront" className="text-[16px]" />
-                    Mostrador / Atelier
+                    Mostrador / Local UPIICSA
                   </div>
                   <span
                     className={`text-[10px] mt-0.5 ${

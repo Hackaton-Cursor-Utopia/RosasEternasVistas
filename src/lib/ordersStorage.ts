@@ -62,7 +62,7 @@ function getInitialOrders(): PedidoGuardado[] {
       productoPiezas: 12,
       entrega: /env[ií]o/i.test(m.entregaEtiqueta) || m.entregaEtiqueta.toLowerCase().includes('roma') || m.entregaEtiqueta.toLowerCase().includes('camioneta') ? 'envio' : 'recoger',
       direccion: m.entregaEtiqueta,
-      sucursalNombre: 'Atelier Roma Norte',
+      sucursalNombre: 'Local Dulce Eternidad (UPIICSA)',
       modalidad: m.saldoPendiente > 0 ? 'anticipo' : 'completo',
       total: m.total,
       pagadoHoy: m.montoCobrado,
@@ -158,7 +158,7 @@ export function generarTextoTicket(pedido: PedidoGuardado): string {
   const entregaTexto =
     pedido.entrega === 'envio'
       ? `🚗 Domicilio CDMX: ${pedido.direccion || 'Dirección registrada'}`
-      : `🏪 Pick-up Atelier: ${pedido.sucursalNombre || 'Roma Norte'}`
+      : `🏪 Pick-up: ${pedido.sucursalNombre || 'Local Dulce Eternidad (UPIICSA)'}`
 
   const estadoPagoTexto =
     pedido.estadoPago === 'pagado'

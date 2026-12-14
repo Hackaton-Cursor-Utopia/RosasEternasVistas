@@ -409,3 +409,13 @@ dialog::backdrop {
     translate: 100cqi;
   }
 }
+
+/* Franja del modo demo (AvisoDemoJurado): empuja el contenido y los encabezados fijos para no taparlos. */
+html[data-demo-jurado] {
+  padding-top: var(--demo-franja, 0px);
+}
+html[data-demo-jurado] header.fixed,
+html[data-demo-jurado] header.sticky {
+  top: var(--demo-franja, 0px);
+  padding-top: 0;
+}

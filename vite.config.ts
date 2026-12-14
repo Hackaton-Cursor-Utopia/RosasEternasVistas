@@ -70,10 +70,10 @@ export default defineConfig({
             },
           },
           {
-            // Fotos de R2 (pub-….r2.dev) y el logo: primero la caché, con tope de entradas.
+            // Fotos de R2 (pub-….r2.dev): primero la caché, con tope de entradas.
             urlPattern: ({ url, request }) =>
               request.destination === 'image' &&
-              (url.hostname.endsWith('.r2.dev') || url.hostname === 'lh3.googleusercontent.com'),
+              url.hostname.endsWith('.r2.dev'),
             handler: 'CacheFirst',
             options: {
               cacheName: 'imagenes-r2',

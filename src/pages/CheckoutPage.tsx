@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { MarcaPeyCodi } from '../components/ui/MarcaPeyCodi'
 import { Icon } from '../components/ui/Icon'
 import { AvisoDemo } from '../components/ui/AvisoDemo'
+import { AvisoSimplificado } from '../components/privacidad/AvisoSimplificado'
 import { Cargando } from '../components/ui/Estados'
 import { useCart } from '../context/CartContext'
 import { useCheckout } from '../context/CheckoutContext'
@@ -89,6 +91,8 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const [messenger, setMessenger] = useState('')
   const [notasCliente, setNotasCliente] = useState('')
   const [tocadoMessenger, setTocadoMessenger] = useState(false)
+  // Aviso de privacidad: nunca viene marcada; vale mientras dure este checkout.
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false)
 
   // Campos de Envío
   const [calleNumero, setCalleNumero] = useState('')
@@ -178,6 +182,11 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
   const handleConfirmarPedido = async (e?: FormEvent) => {
     if (e) e.preventDefault()
     if (enCurso.current || pushEnEspera) return
+    if (!aceptaPrivacidad) {
+      setErrorGeneral('Para continuar, acepta el aviso de privacidad.')
+      document.getElementById('ck-privacidad')?.focus()
+      return
+    }
     setTocadoNombre(true)
     setTocadoTelefono(true)
     setTocadoCalle(true)
@@ -249,6 +258,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
       payment_plan: modalidad === 'anticipo' ? 'deposit' : 'full',
       expected_total: cotizacion.total,
       notes: armarNotas() || undefined,
+      acepta_privacidad: true,
     }
 
     enCurso.current = true
@@ -311,8 +321,8 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
           </div>
 
           <div className="flex items-center gap-1.5 text-tertiary text-[12px] font-bold">
-            <Icon name="lock" className="text-[16px]" filled />
-            <span>Pago seguro</span>
+            <Icon name="qr_code_2" className="text-[16px]" />
+            <span>Pago con CoDi</span>
           </div>
         </div>
       </header>
@@ -416,6 +426,24 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
               <h2 className="font-headline text-base font-bold text-on-surface">
                 1. Tus Datos
               </h2>
+
+              <AvisoSimplificado />
+              <label htmlFor="ck-privacidad" className="flex cursor-pointer items-start gap-2.5 text-[12px] font-semibold text-on-surface">
+                <input
+                  id="ck-privacidad"
+                  type="checkbox"
+                  checked={aceptaPrivacidad}
+                  onChange={(e) => setAceptaPrivacidad(e.target.checked)}
+                  aria-describedby="ck-privacidad-ayuda"
+                  className="mt-0.5 size-5 shrink-0 accent-primary"
+                />
+                <span>He leído el aviso de privacidad y acepto el tratamiento de mis datos para este pedido.</span>
+              </label>
+              {!aceptaPrivacidad && (
+                <p id="ck-privacidad-ayuda" className="-mt-1.5 text-[11px] text-on-surface-variant">
+                  Marca la casilla para poder confirmar y pagar tu pedido.
+                </p>
+              )}
 
               <div>
                 <label htmlFor="ck-1" className="text-[11px] font-bold text-on-surface-variant">
@@ -550,7 +578,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                     className="mt-1 h-4 w-4 rounded text-primary focus:ring-primary"
                   />
                   <span className="text-[11px] text-on-surface-variant leading-relaxed">
-                    Acepto recibir mensajes de WhatsApp sobre mi pedido (únicamente notificaciones sobre el estado de confección y llegada del chofer).
+                    Acepto recibir mensajes de WhatsApp sobre mi pedido (únicamente notificaciones sobre el estado de confección y la entrega).
                   </span>
                 </label>
               )}
@@ -594,11 +622,11 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 >
                   <p className="text-[13px] font-bold text-on-surface">🛵 Envío a domicilio CDMX</p>
                   <p className="text-[11px] text-primary font-bold mt-0.5">
-                    Express 2 hrs
+                    Tarifa de envío
                     {entrega === 'envio' && cotizacion ? ` (+ ${formatMxn(cotizacion.shipping_cost)} MXN)` : ' (con costo de envío)'}
                   </p>
                   <p className="mt-1 text-[11px] text-on-surface-variant leading-relaxed">
-                    Chofer privado en auto climatizado para preservar los pétalos.
+                    Entrega en toda la CDMX.
                   </p>
                 </button>
 
@@ -611,10 +639,10 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                       : 'bg-surface-container-low ring-1 ring-surface-variant/60 hover:bg-surface-container'
                   }`}
                 >
-                  <p className="text-[13px] font-bold text-on-surface">📦 Recoger en sucursal</p>
+                  <p className="text-[13px] font-bold text-on-surface">📦 Recoger en el local</p>
                   <p className="text-[11px] text-tertiary font-bold mt-0.5">Sin costo extra ($0 MXN)</p>
                   <p className="mt-1 text-[11px] text-on-surface-variant leading-relaxed">
-                    Listo en empaque de regalo en Coyoacán o Condesa.
+                    Local Dulce Eternidad (UPIICSA). Punto exacto y horario se confirman por WhatsApp.
                   </p>
                 </button>
               </div>
@@ -686,7 +714,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                   </div>
 
                   <div>
-                    <label htmlFor="ck-8" className="text-[11px] font-bold text-on-surface-variant">Referencias para el chofer:</label>
+                    <label htmlFor="ck-8" className="text-[11px] font-bold text-on-surface-variant">Referencias para la entrega:</label>
                     <input id="ck-8"
                       type="text"
                       name="referencias"
@@ -699,7 +727,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                   </div>
 
                   <p className="text-[10px] text-on-surface-variant">
-                    ℹ️ Envío coordinado por mensajería express o Didi Entregas. La tarifa exacta de traslado se confirma al validar número exterior en WhatsApp.
+                    ℹ️ El envío a domicilio en CDMX cuesta $120 MXN, precio final.
                   </p>
                 </div>
               ) : (
@@ -773,7 +801,10 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                 )}
               </div>
 
-              <p className="text-[11px] font-bold text-on-surface-variant">¿Cómo quieres pagar con CoDi?</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-on-surface-variant">¿Cómo quieres pagar con CoDi?</p>
+                <MarcaPeyCodi />
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 {(
                   [
@@ -859,7 +890,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
               <div className="space-y-1.5 py-3 border-y border-surface-variant/40 text-[11px] text-on-surface-variant">
                 <div className="flex items-center gap-2">
                   <Icon name="verified_user" className="text-[15px] text-tertiary" />
-                  <span>Pago 100% protegido con transferencia SPEI directa</span>
+                  <span>Pago con transferencia SPEI directa</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Icon name="all_inclusive" className="text-[15px] text-primary" />
@@ -875,7 +906,7 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
               <div className="hidden lg:flex flex-col gap-2">
                 <button
                   type="button"
-                  disabled={creando || !cotizacion || pushEnEspera || !enLinea}
+                  disabled={creando || !cotizacion || pushEnEspera || !enLinea || !aceptaPrivacidad}
                   onClick={() => handleConfirmarPedido()}
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
                 >
@@ -886,7 +917,9 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
                       ? 'Sin conexión'
                       : pushEnEspera
                         ? `Espera ${espera.texto} para intentar de nuevo`
-                        : 'Confirmar y pagar con CoDi'}
+                        : !aceptaPrivacidad
+                          ? 'Acepta el aviso de privacidad para pagar'
+                          : 'Confirmar y pagar con CoDi'}
                 </button>
                 <p className="text-center text-[10px] text-on-surface-variant">
                   Al confirmar se genera tu folio y el cobro CoDi. El pedido se paga cuando tu banco lo confirma.
@@ -906,12 +939,12 @@ function FormularioCheckout({ lineas, desdeCarrito }: { lineas: LineaCompra[]; d
           </div>
           <button
             type="button"
-            disabled={creando || !cotizacion || pushEnEspera || !enLinea}
+            disabled={creando || !cotizacion || pushEnEspera || !enLinea || !aceptaPrivacidad}
             onClick={() => handleConfirmarPedido()}
             className="flex-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-all"
           >
             <Icon name={creando ? 'sync' : 'check'} className={`text-[17px] ${creando ? 'animate-spin' : ''}`} />
-            {creando ? 'Creando...' : !enLinea ? 'Sin conexión' : pushEnEspera ? `Espera ${espera.texto}` : 'Confirmar pedido'}
+            {creando ? 'Creando...' : !enLinea ? 'Sin conexión' : pushEnEspera ? `Espera ${espera.texto}` : !aceptaPrivacidad ? 'Acepta el aviso' : 'Confirmar pedido'}
           </button>
         </div>
       </div>

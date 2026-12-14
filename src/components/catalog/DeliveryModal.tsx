@@ -54,7 +54,7 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
             <div className="flex-1">
               <p className="text-[13px] font-bold text-on-surface">Envío a Domicilio en CDMX</p>
               <p className="text-[12px] text-on-surface-variant leading-snug">
-                Entrega asegurada en caja protectora con chofer privado
+                Entrega a domicilio en toda la CDMX
               </p>
             </div>
           </button>
@@ -71,7 +71,7 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
               <Icon name="storefront" className="text-[20px]" />
             </div>
             <div className="flex-1">
-              <p className="text-[13px] font-bold text-on-surface">Pick-up en Atelier (eliges sucursal al pagar)</p>
+              <p className="text-[13px] font-bold text-on-surface">Recoger en Local Dulce Eternidad (UPIICSA)</p>
               <p className="text-[12px] text-on-surface-variant leading-snug">Sin costo adicional, listo para entrega en mano</p>
             </div>
           </button>
@@ -82,7 +82,7 @@ export function DeliveryModal({ product, choice, onChoice, onClose, onConfirm }:
           onClick={onConfirm}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-[14px] font-bold text-on-primary shadow-md active:scale-[0.98] transition-all hover:bg-primary/95"
         >
-          Continuar al Pago Seguro
+          Continuar al pago
           <Icon name="arrow_forward" className="text-[18px]" />
         </button>
       </div>

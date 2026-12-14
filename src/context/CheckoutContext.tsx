@@ -31,7 +31,7 @@ function loadState(): CheckoutState {
         entrega: null,
         modalidad: 'completo',
         direccion: 'Roma Norte, Cuauhtémoc, CDMX',
-        sucursalId: 'coyoacan',
+        sucursalId: 'upiicsa',
       }
     }
     return JSON.parse(raw) as CheckoutState
@@ -41,7 +41,7 @@ function loadState(): CheckoutState {
       entrega: null,
       modalidad: 'completo',
       direccion: 'Roma Norte, Cuauhtémoc, CDMX',
-      sucursalId: 'coyoacan',
+      sucursalId: 'upiicsa',
     }
   }
 }

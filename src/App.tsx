@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import { AvisoDemoJurado } from './components/ui/AvisoDemoJurado'
 import { AvisoSinConexion } from './components/ui/AvisoSinConexion'
 import { CartProvider } from './context/CartContext'
 import { CheckoutProvider } from './context/CheckoutContext'
@@ -13,6 +14,7 @@ const ConfirmacionPage = lazy(() =>
   import('./pages/ConfirmacionPage').then((m) => ({ default: m.ConfirmacionPage })),
 )
 const FavoritosPage = lazy(() => import('./pages/FavoritosPage').then((m) => ({ default: m.FavoritosPage })))
+const PrivacidadPage = lazy(() => import('./pages/PrivacidadPage').then((m) => ({ default: m.PrivacidadPage })))
 const PedidosPage = lazy(() => import('./pages/PedidosPage').then((m) => ({ default: m.PedidosPage })))
 const PersonalizarPage = lazy(() =>
   import('./pages/PersonalizarPage').then((m) => ({ default: m.PersonalizarPage })),
@@ -24,6 +26,7 @@ const TITULOS: Array<[string, string]> = [
   ['/carrito', 'Mi carrito'],
   ['/favoritos', 'Mis favoritos'],
   ['/pedidos', 'Mi pedido'],
+  ['/privacidad', 'Aviso de privacidad'],
   ['/checkout', 'Finalizar pedido'],
   ['/confirmacion', 'Pedido confirmado'],
 ]
@@ -82,6 +85,7 @@ export default function App() {
             <Route path="/personalizar" element={<PersonalizarPage />} />
             <Route path="/favoritos" element={<FavoritosPage />} />
             <Route path="/pedidos" element={<PedidosPage />} />
+            <Route path="/privacidad" element={<PrivacidadPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/confirmacion/:folio" element={<ConfirmacionPage />} />
             {/* Cualquier otra dirección lleva al catálogo */}
@@ -89,6 +93,7 @@ export default function App() {
           </Routes>
           </Suspense>
           <AvisoSinConexion />
+          <AvisoDemoJurado />
         </CheckoutProvider>
         </CartProvider>
       </FavoritesProvider>

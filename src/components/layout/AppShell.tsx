@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { BottomNav } from './BottomNav'
 import { StoreHeader } from './StoreHeader'
 import { WhatsAppFab } from './WhatsAppFab'
@@ -23,6 +24,11 @@ export function AppShell({
         {/* Separación bajo el encabezado fijo (antes la daba el aviso gris de entrega, ya retirado). */}
         <div aria-hidden className="h-4 md:h-5" />
         {children}
+        <footer className="mt-8 border-t border-surface-variant/40 pt-4 text-center text-[11px] text-on-surface-variant">
+          <Link to="/privacidad" className="font-semibold underline underline-offset-2 hover:text-primary">
+            Aviso de privacidad
+          </Link>
+        </footer>
       </main>
       {showFab ? <WhatsAppFab /> : null}
       <BottomNav />

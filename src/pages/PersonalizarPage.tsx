@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { Icon } from '../components/ui/Icon'
@@ -10,6 +10,7 @@ import { opcionesActivas, type ItemCatalogo } from '../api/catalogos'
 import { useCatalogos } from '../hooks/useCatalogos'
 import { useCotizacion } from '../hooks/useCotizacion'
 import { capaRamo } from '../lib/imagenes'
+import { crearMiniaturaRamo } from '../lib/miniaturaRamo'
 import { formatMxn } from '../lib/format'
 import { waUrl } from '../lib/whatsapp'
 import type { MetodoEntrega, Producto, RenglonVenta } from '../types/models'
@@ -139,8 +140,15 @@ export function PersonalizarPage() {
   }
 
   // Generar producto virtual personalizado para el Checkout
-  const armarProducto = (): Producto | null => {
+  const armarProducto = async (): Promise<Producto | null> => {
     if (!cotizacion) return null
+    // Miniatura con los colores elegidos; si el navegador no puede, la foto neutra.
+    const miniatura = await crearMiniaturaRamo({
+      rosas,
+      rosaColor: colorRosa1.hex,
+      papelColor: papel1.hex,
+      monoColor: colorMono.hex,
+    })
     const extrasTexto =
       extrasSeleccionados.length > 0
         ? extrasSeleccionados.map(nombreExtra).join(', ')
@@ -160,7 +168,7 @@ export function PersonalizarPage() {
       piezas: rosas,
       stock: 1,
       badge: 'Diseño Taller 3D',
-      image_url: capaRamo(rosas, 'rosas', catalogos?.CapasRamo),
+      image_url: miniatura ?? capaRamo(rosas, 'rosas', catalogos?.CapasRamo),
       estado: 'activo',
       precioUnitario: precio,
       montoAnticipo: precio,
@@ -191,15 +199,27 @@ export function PersonalizarPage() {
     return productoPersonalizado
   }
 
-  const handleContinuarCheckout = () => {
-    const producto = armarProducto()
+  // La miniatura tarda un instante: un segundo toque no debe agregar otro ramo.
+  const armando = useRef(false)
+  const armarUnaVez = async (): Promise<Producto | null> => {
+    if (armando.current) return null
+    armando.current = true
+    try {
+      return await armarProducto()
+    } finally {
+      armando.current = false
+    }
+  }
+
+  const handleContinuarCheckout = async () => {
+    const producto = await armarUnaVez()
     if (!producto) return
     startCheckout(producto, entrega)
     navigate('/checkout')
   }
 
-  const handleAgregarCarrito = () => {
-    const producto = armarProducto()
+  const handleAgregarCarrito = async () => {
+    const producto = await armarUnaVez()
     if (!producto) return
     if (agregar(producto) === 'lleno') {
       setErrorCarrito('Tu carrito está lleno (20 ramos distintos). Finaliza ese pedido para agregar más.')
@@ -700,7 +720,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
                       : 'bg-surface-container-low text-on-surface ring-1 ring-surface-variant/60 hover:bg-surface-container'
                   }`}
                 >
-                  <span className="text-[12px] font-bold">📦 Recoger en Atelier</span>
+                  <span className="text-[12px] font-bold">📦 Recoger en Local UPIICSA</span>
                   <span className={`text-[10px] mt-0.5 ${entrega === 'recoger' ? 'text-on-primary/80' : 'text-on-surface-variant'}`}>
                     Sin Costo Extra
                   </span>
@@ -757,7 +777,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-surface-variant/40">
                 <button
                   type="button"
-                  onClick={handleContinuarCheckout}
+                  onClick={() => void handleContinuarCheckout()}
                   disabled={!cotizacion}
                   className="flex-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[14px] font-bold text-on-primary shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-all"
                 >
@@ -767,7 +787,7 @@ ${cotizacion ? `• *Total:* ${textoTotal} MXN\n` : ''}
 
                 <button
                   type="button"
-                  onClick={handleAgregarCarrito}
+                  onClick={() => void handleAgregarCarrito()}
                   disabled={!cotizacion}
                   className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-primary px-4 py-3 text-[13px] font-bold text-primary hover:bg-primary/5 active:scale-[0.98] disabled:opacity-60 transition-all"
                 >

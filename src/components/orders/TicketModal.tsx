@@ -75,7 +75,7 @@ function TicketContent({ pedido }: { pedido: PedidoGuardado }) {
           <span className="font-semibold text-neutral-800 text-right max-w-[210px] truncate">
             {pedido.entrega === 'envio'
               ? `Domicilio CDMX (${pedido.direccion || 'Registrada'})`
-              : `Pick-up (${pedido.sucursalNombre || 'Roma Norte'})`}
+              : `Pick-up (${pedido.sucursalNombre || 'Local Dulce Eternidad (UPIICSA)'})`}
           </span>
         </div>
       </div>

@@ -12,7 +12,7 @@ import { usePedidoTienda } from '../hooks/usePedidoTienda'
 const PASOS_SEGUIMIENTO = [
   { id: 'taller', label: 'En taller', desc: 'Confección y caligrafía' },
   { id: 'listo', label: 'Listo', desc: 'Empaque protector listo' },
-  { id: 'envio', label: 'En ruta', desc: 'Con chofer en auto climatizado' },
+  { id: 'envio', label: 'En ruta', desc: 'Tu pedido va en camino' },
   { id: 'entregado', label: 'Entregado', desc: 'Recibido con éxito' },
 ]
 
@@ -330,6 +330,12 @@ export function PedidosPage() {
             </div>
           </div>
         )}
+        <p className="text-center text-[11px] text-on-surface-variant">
+          Tus pedidos se guardan solo en este dispositivo.{' '}
+          <Link to="/privacidad" className="font-semibold underline underline-offset-2 hover:text-primary">
+            Aviso de privacidad
+          </Link>
+        </p>
       </div>
     </AppShell>
   )
