@@ -182,6 +182,7 @@ function registrar(
       unit_price: i.unit_price,
       line_total: i.line_total,
       description: null,
+      image_url: body.items[n]?.express?.image_url ?? null,
     })),
     payments: metodo ? [nuevoCobro(metodo, monto, anticipo)] : [],
   }
@@ -247,7 +248,7 @@ function registrar(
       colorPapel2: null,
       colorMono: body.items[n]?.custom?.ribbon ?? null,
       extras: i.extras.map((e) => e.name),
-      imagenUrl: null,
+      imagenUrl: body.items[n]?.express?.image_url ?? null,
     })),
   })
   return registro

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Icon } from '../ui/Icon'
 import { Cargando, ErrorBloque, Vacio } from '../ui/Estados'
 import { CobroVentaModal } from './CobroVentaModal'
-import { fetchProductos } from '../../api/products'
+import { fetchProductos, uploadProductoImagen } from '../../api/products'
 import { crearVenta, type NuevaVenta } from '../../api/sales'
 import { buscarClientes, type ClienteBasico } from '../../api/clientes'
 import { isApiError, mensajeError } from '../../api/client'
@@ -21,10 +21,16 @@ type Linea = {
   /** Presente en los arreglos del inventario. */
   producto?: Producto
   /** Presente en una venta express. */
-  express?: { nombre: string; precio: string; guardar: boolean }
+  express?: { nombre: string; precio: string; guardar: boolean; /** URL de la foto ya subida (opcional). */ foto?: string }
   qty: number
   nota: string
 }
+
+const MAX_BYTES_FOTO = 5 * 1024 * 1024
+const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp']
+
+/** Foto del ramo express: ya subida (`url`), subiendo o con error. Nunca es obligatoria. */
+type FotoExpress = { vista: string; url: string | null; fase: 'subiendo' | 'lista' | 'error'; progreso: number | null; mensaje?: string }
 
 const BTN = 'flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-bold active:scale-[0.98] transition-all disabled:opacity-60'
 const CAMPO = 'min-h-11 w-full rounded-xl bg-surface-container-low px-3 text-base md:text-[14px] ring-1 ring-surface-variant/70'
@@ -52,6 +58,9 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
   const [exNombre, setExNombre] = useState('')
   const [exPrecio, setExPrecio] = useState('')
   const [errorExpress, setErrorExpress] = useState<string | null>(null)
+  const [exFoto, setExFoto] = useState<FotoExpress | null>(null)
+  const [errorFoto, setErrorFoto] = useState<string | null>(null)
+  const cancelarFoto = useRef<AbortController | null>(null)
   const [carrito, setCarrito] = useState<Linea[]>([])
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
@@ -68,7 +77,7 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
   const enCurso = useRef(false)
   const consecutivo = useRef(0)
   const intento = useClaveIntento()
-  const ids = { buscar: useId(), express: useId(), guardar: useId(), exNombre: useId(), exPrecio: useId(), exDesglose: useId(), nombre: useId(), tel: useId() }
+  const ids = { buscar: useId(), express: useId(), guardar: useId(), exNombre: useId(), exPrecio: useId(), exDesglose: useId(), exFoto: useId(), nombre: useId(), tel: useId() }
 
   const cargarInventario = useCallback(() => {
     fetchProductos().then(
@@ -85,6 +94,40 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
     window.addEventListener('catalogo-updated', cargarInventario)
     return () => window.removeEventListener('catalogo-updated', cargarInventario)
   }, [cargarInventario])
+
+  // Se cancela la subida pendiente al salir de la pantalla.
+  useEffect(() => () => cancelarFoto.current?.abort(), [])
+
+  const elegirFoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!TIPOS_FOTO.includes(file.type)) return setErrorFoto('Esa foto no sirve: usa JPG, PNG o WebP. Puedes agregar el arreglo sin foto.')
+    if (file.size > MAX_BYTES_FOTO) return setErrorFoto('La foto pesa más de 5 MB. Elige una más ligera o agrega el arreglo sin foto.')
+    cancelarFoto.current?.abort()
+    const control = new AbortController()
+    cancelarFoto.current = control
+    const vista = URL.createObjectURL(file)
+    setErrorFoto(null)
+    setExFoto({ vista, url: null, fase: 'subiendo', progreso: 0 })
+    try {
+      const url = await uploadProductoImagen(file, (progreso) => setExFoto((f) => (f && f.vista === vista ? { ...f, progreso } : f)), control.signal)
+      if (!control.signal.aborted) setExFoto({ vista, url, fase: 'lista', progreso: 100 })
+    } catch (err) {
+      if (control.signal.aborted) return
+      // El error no bloquea: se puede agregar sin foto o reintentar.
+      setExFoto(null)
+      URL.revokeObjectURL(vista)
+      setErrorFoto(mensajeError(err, 'No se pudo subir la foto. Puedes reintentar o agregar el arreglo sin foto.'))
+    }
+  }
+
+  const quitarFoto = () => {
+    cancelarFoto.current?.abort()
+    if (exFoto) URL.revokeObjectURL(exFoto.vista)
+    setExFoto(null)
+    setErrorFoto(null)
+  }
 
   // --- Resultados al escribir ---
   const resultados = useMemo(() => {
@@ -105,16 +148,21 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
   const vistaExpress = useMemo(() => vistaPreviaIva(exPrecio), [exPrecio])
 
   const agregarExpress = () => {
+    if (exFoto?.fase === 'subiendo') return
     if (!exNombre.trim()) return setErrorExpress('Escribe el nombre del arreglo.')
     if (!vistaExpress) return setErrorExpress('Escribe el precio sin IVA, mayor a $0 y con máximo 2 decimales.')
     setErrorExpress(null)
     consecutivo.current += 1
+    const foto = exFoto?.fase === 'lista' ? exFoto.url ?? undefined : undefined
     setCarrito((c) => [
       ...c,
-      { clave: `e${consecutivo.current}`, express: { nombre: exNombre.trim(), precio: vistaExpress.neto, guardar: guardarInventario }, qty: 1, nota: '' },
+      { clave: `e${consecutivo.current}`, express: { nombre: exNombre.trim(), precio: vistaExpress.neto, guardar: guardarInventario, foto }, qty: 1, nota: '' },
     ])
     setExNombre('')
     setExPrecio('')
+    if (exFoto) URL.revokeObjectURL(exFoto.vista)
+    setExFoto(null)
+    setErrorFoto(null)
   }
 
   const cambiarQty = (clave: string, delta: number) =>
@@ -134,6 +182,9 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
       ? { product_id: Number(l.producto.id), qty: l.qty }
       : { express: { name: l.express!.nombre, unit_price_net: l.express!.precio, save_to_inventory: l.express!.guardar }, qty: l.qty },
   )
+  // La cotización no necesita la foto: solo se manda al registrar la venta.
+  const conFoto = (r: RenglonVenta, l: Linea): RenglonVenta =>
+    l.express?.foto && r.express ? { ...r, express: { ...r.express, image_url: l.express.foto } } : r
   const { cotizacion, error: errorCotizacion, cargando: cotizando, recargar: recotizar } = useCotizacion(renglones.length ? renglones : null, entrega.modo === 'domicilio' ? 'delivery' : 'pickup')
 
   // Con "se lo lleva ahora" solo hay pago completo; el anticipo es para entregas posteriores.
@@ -189,7 +240,7 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
       channel: hayExpress ? 'express' : 'pos',
       payment_plan: modalidad,
       deposit: plan.deposito,
-      items: carrito.map((l, i) => ({ ...renglones[i], description: l.nota.trim() || undefined })),
+      items: carrito.map((l, i) => ({ ...conFoto(renglones[i], l), description: l.nota.trim() || undefined })),
       customer: tel ? { name: nom, phone: tel } : undefined,
       charge: { method: 'qr' },
       delivery: entregaParaVenta(entrega),
@@ -276,10 +327,47 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
                 <div className="flex justify-between"><dt className="font-bold">Total (vista previa)</dt><dd className="font-bold tabular-nums text-primary">{vistaExpress ? formatMxnExact(vistaExpress.total) : '—'}</dd></div>
               </dl>
             </div>
+            <div className="flex flex-col gap-2">
+              <p id={`${ids.exFoto}-t`} className={ROTULO}>Foto del ramo (opcional)</p>
+              <div className="flex flex-wrap items-center gap-3">
+                {exFoto ? (
+                  <img src={exFoto.vista} alt="Vista previa de la foto del ramo" className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-surface-variant/70" />
+                ) : (
+                  <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-surface-container text-on-surface-variant"><Icon name="photo_camera" className="text-[26px]" /></span>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-secondary-container px-4 text-[13px] font-bold text-on-secondary-container focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
+                    <Icon name="upload_file" className="text-[18px]" />
+                    {exFoto ? 'Cambiar foto' : 'Elegir foto'}
+                    <input id={ids.exFoto} type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirFoto} aria-labelledby={`${ids.exFoto}-t`} className="sr-only" />
+                  </label>
+                  {exFoto && (
+                    <button type="button" onClick={quitarFoto} className="min-h-11 rounded-xl bg-surface-container-high px-4 text-[13px] font-bold">
+                      {exFoto.fase === 'subiendo' ? 'Cancelar subida' : 'Quitar foto'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {exFoto?.fase === 'subiendo' && (
+                <div className="flex flex-col gap-1">
+                  <label htmlFor={`${ids.exFoto}-p`} className="text-[12px] font-bold text-on-surface">
+                    {exFoto.progreso === 100 ? 'Foto enviada, procesando...' : `Subiendo foto${exFoto.progreso !== null ? `: ${exFoto.progreso} %` : '...'}`}
+                  </label>
+                  <progress id={`${ids.exFoto}-p`} max={100} value={exFoto.progreso ?? undefined} className="barra-subida" />
+                </div>
+              )}
+              {exFoto?.fase === 'lista' && (
+                <p role="status" className="flex items-center gap-1.5 text-[12px] font-bold text-tertiary"><Icon name="check_circle" className="text-[16px]" /> Foto lista.</p>
+              )}
+              {errorFoto && (
+                <p role="alert" className="flex items-start gap-1 text-[12px] font-bold text-error"><Icon name="error" className="mt-px text-[15px]" label="Error" />{errorFoto}</p>
+              )}
+              <p className="text-[12px] text-on-surface-variant">JPG, PNG o WebP, de hasta 5 MB. Puedes agregar el arreglo sin foto.</p>
+            </div>
             <Interruptor id={ids.guardar} activo={guardarInventario} onCambiar={setGuardarInventario} texto="Guardar en inventario" ayuda="Apagado: se vende una sola vez y no queda en el catálogo." />
             {errorExpress && <p role="alert" className="text-[12px] font-semibold text-on-error-container">{errorExpress}</p>}
-            <button type="submit" disabled={bloqueado} className={`${BTN} bg-primary text-on-primary`}>
-              <Icon name="add_shopping_cart" className="text-[18px]" /> Agregar al carrito
+            <button type="submit" disabled={bloqueado || exFoto?.fase === 'subiendo'} className={`${BTN} bg-primary text-on-primary`}>
+              <Icon name="add_shopping_cart" className="text-[18px]" /> {exFoto?.fase === 'subiendo' ? 'Subiendo foto...' : 'Agregar al carrito'}
             </button>
           </form>
         ) : (
@@ -342,7 +430,8 @@ export function PuntoDeVenta({ onVerPedido }: { onVerPedido?: (folio: string) =>
                 return (
                   <li key={l.clave} className="flex flex-col gap-2 py-3 first:pt-0">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      {l.express?.foto && <img src={l.express.foto} alt={`Foto de ${nombreLinea}`} loading="lazy" className="h-12 w-12 shrink-0 rounded-lg object-cover" />}
+                      <div className="min-w-0 flex-1">
                         <p className="text-[14px] font-bold leading-tight">{nombreLinea}</p>
                         {l.express && <p className="text-[11px] text-on-surface-variant">Venta express{l.express.guardar ? ' • se guardará en inventario' : ''}</p>}
                       </div>

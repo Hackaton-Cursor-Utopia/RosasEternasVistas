@@ -177,7 +177,7 @@ export interface ErrorRespuesta {
 export interface RenglonVenta {
   product_id?: number
   /** Venta express: precio SIN IVA escrito por el vendedor; el servidor calcula IVA y total. */
-  express?: { name: string; unit_price_net: string; save_to_inventory?: boolean }
+  express?: { name: string; unit_price_net: string; save_to_inventory?: boolean; /** Foto opcional (URL de POST /api/uploads/image). */ image_url?: string }
   custom?: {
     roses: number
     name?: string
@@ -264,6 +264,8 @@ export interface RenglonVentaServidor {
   unit_price: string
   line_total: string
   description: string | null
+  /** Foto del renglón (la de la venta express o la del producto). */
+  image_url?: string | null
 }
 
 export type CanalVenta = 'pos' | 'express' | 'shop' | 'printed_qr'
